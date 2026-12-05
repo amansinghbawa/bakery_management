@@ -88,6 +88,11 @@ BUSINESS_TIMEZONE = env("BUSINESS_TIMEZONE", default="Asia/Kolkata")
 # Items and ingredients at or below this stock are flagged in the inventory summary.
 INVENTORY_LOW_STOCK_THRESHOLD = env.int("INVENTORY_LOW_STOCK_THRESHOLD", default=10)
 
+# Orders (design.md section 9)
+IDEMPOTENCY_WINDOW_HOURS = env.int("IDEMPOTENCY_WINDOW_HOURS", default=24)
+ORDER_MAX_LINES = env.int("ORDER_MAX_LINES", default=50)
+ORDER_MAX_QTY_PER_LINE = env.int("ORDER_MAX_QTY_PER_LINE", default=100)
+
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
