@@ -174,4 +174,9 @@ LOGGING = {
         },
     },
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
+    "loggers": {
+        # The dev server's request log has its own handler by default, which would skip the
+        # redaction filter and print ?token= values. Route it through the console handler.
+        "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
 }
