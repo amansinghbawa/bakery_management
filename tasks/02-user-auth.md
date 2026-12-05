@@ -19,6 +19,7 @@
 - [x] 2.10 `common/throttles.py`: `SafeThrottleMixin` (allowlist bypass for non-auth scopes, Redis failure falls back to `local`), `SafeIPThrottle`, `SafeUserThrottle`, `LoginThrottle`, `RegisterThrottle`, and an email resend throttle.
 - [x] 2.11 `GET` and `PATCH /auth/me/`. `role`, `email_verified`, and lock fields are read-only.
 - [x] 2.12 Route declaration test (base version). It expands in task 07.
+- [x] 2.13 Postman: `Health`, `Auth`, and `Auth error cases` folders. Login and Refresh tests store the tokens.
 
 ## Acceptance
 
@@ -65,6 +66,7 @@
 - Manual checks still open: the verification email in Mailpit (needs `docker compose --profile dev up`), and a live Redis outage.
 - `role` is set to `ADMIN` for superusers on save. `email` is read-only in `/auth/me/`.
 - A mail outage is logged and never fails the request (`accounts/email.py`). Found by the live retest: the lock notice raised a 500 when Mailpit was down. `EMAIL_TIMEOUT` is 10 seconds.
+- Postman run (newman, live dev server): 14 requests, 25 assertions, 0 failed. `Verify email` is skipped unless `verifyToken` is set from the Mailpit email.
 - Known limits: a taken username still reveals itself on register (username uniqueness). Lock counts are approximate under heavy concurrency.
 - Migration 0002 adds a unique `email`. If a dev database has users with blank emails, reset it.
 
