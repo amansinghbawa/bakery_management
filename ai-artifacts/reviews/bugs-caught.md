@@ -12,6 +12,7 @@ Bugs found while building, most of them in AI-written code. Each was caught by a
 | 9 | 07 | ADMIN held customer codes, so admins got 200 on `/products/` and `/orders/`, against the plan's endpoint table. | Permission matrix written from the plan table | ADMIN bundle excludes the customer-facing codes. T7-02 |
 | 10 | 07 | Gunicorn's access log printed full URLs, so any value in the query string would be logged. | Log hygiene review (task 07.5) | Access log uses the path without the query string |
 | 11 | 08 | Inline `# comments` in `.env` were read by django-environ as part of the value (for example `config.settings.dev  # production: ...`). | Parsing check before committing `.env.example` | Comments on their own lines; README warns |
+| 14 | 07 | The development server's request log (`runserver`) printed `?token=` values: Django gives `django.server` its own handler, which skipped the redaction filter. | Live run (dev server logs) | `django.server` routed through the redacting console handler; test `test_dev_server_request_log_is_redacted` |
 
 ## Process mistakes (not code bugs)
 
