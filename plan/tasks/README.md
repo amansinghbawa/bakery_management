@@ -25,6 +25,7 @@ Task 06 started after 02 (user admin, admin login) and was finished after 05, on
 - One branch per task. Commit each subtask separately, with an imperative message.
 - A task is done when all subtasks are checked, all its test cases pass, and its review checklist is signed off.
 - Write the test cases before the implementation where practical.
+- A task that adds or changes endpoints updates `postman/bakery.postman_collection.json` in the same branch: one folder per feature, with status and error-code assertions. Run it with `npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.postman_environment.json` before merge.
 - Test IDs are `T<task>-<nn>`. Layers: `unit` (pure functions, no database), `service` (business logic with the database), `api` (HTTP), `manual` (scripted or by hand).
 
 ## Global review checklist
