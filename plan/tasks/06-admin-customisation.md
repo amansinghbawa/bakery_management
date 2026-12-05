@@ -15,7 +15,7 @@
 - [x] 6.6 DiscountRule admin: list shows active window and priority. Reject `valid_until` before `valid_from`.
 - [x] 6.7 InventoryMovement, Order, and OrderLine admin: read-only. No add, change, or delete.
 - [x] 6.8 Admin login uses the same lockout as the API. Wrap the Django admin login form so failures call `record_failure`.
-- [x] 6.9 Cost fields are visible to admins in the Order admin, with margin per line.
+- [ ] 6.9 Cost fields are visible to admins in the Order admin, with margin per line.
 
 ## Acceptance
 
@@ -40,6 +40,14 @@
 | T6-11 | service | Repeated wrong passwords on `/admin/login/` | Lock applied (same as API) |
 | T6-12 | unit | Prod settings with default admin path | Not the default path |
 | T6-13 | service | "Unlock account" on a locked user | `locked_until` cleared |
+
+## Notes
+
+- Done now: 6.1, 6.2, 6.3, 6.8. Tests T6-01 to T6-04, T6-11 to T6-13 pass (`accounts/tests/test_admin.py`).
+- Blocked until the models land: 6.4 (Ingredient, task 03), 6.5 (BakeryItem and RecipeLine, task 03, plus `adjust_stock` from task 04), 6.6 (DiscountRule, task 05), 6.7 (InventoryMovement, Order, OrderLine, tasks 04 and 05), 6.9 (Order cost and margin, task 05). Their tests T6-05 to T6-10 wait too.
+- Admin access needs both `is_staff` and the ADMIN_SITE_ACCESS code. Django's own model permissions still apply on top, so a non-superuser staff member needs `view_user` or `change_user` to open the user list.
+- The admin add form asks for `email`. Without it, blank emails would collide on the unique field.
+- Production serves the admin at `staff-console/` by default (`DJANGO_ADMIN_PATH` overrides it).
 
 ## Review checklist
 
