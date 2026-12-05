@@ -40,7 +40,7 @@
 
 ## Notes
 
-- Docker is not available in the AI sandbox, so T8-01 to T8-11 still need a run on a machine with Docker. Checked without Docker:
+- Docker is not available in the AI sandbox, so T8-01 to T8-11 still need a run on a machine with Docker. Checked without Docker (rerun on the full app after tasks 03 to 07):
   - `docker compose config` (Compose v2.40.3) for dev and prod: services, published ports (8000, and 8025 in dev only), no db or redis ports, missing secrets rejected.
   - Image startup path with gunicorn: entrypoint waits for the database (exit 1 with a clear message when unreachable), migrations on first start and none on the second, `/healthz/` 200, the `HEALTHCHECK` command exits 0, static files served by WhiteNoise, `cron.sh --once` exits 0.
   - Prod settings: HSTS, `X-Frame-Options: DENY`, `nosniff`, HTTP redirected to HTTPS except `/healthz/`.
@@ -49,6 +49,8 @@
 - `.env` must not use inline comments: django-environ keeps them as part of the value.
 - Python 3.10 reached end of life in October 2026. It matches the tested environment; moving to 3.12 is a follow-up. Pin base images by digest for reproducible builds.
 - `mailpit` uses the `latest` tag (dev only).
+- Gunicorn's access log uses the path without the query string, so verification tokens never reach access logs (task 07.5).
+- `.env.example` now sets the inventory and order settings (`INVENTORY_LOW_STOCK_THRESHOLD`, `IDEMPOTENCY_WINDOW_HOURS`, `ORDER_MAX_LINES`, `ORDER_MAX_QTY_PER_LINE`).
 
 ## Review checklist
 
