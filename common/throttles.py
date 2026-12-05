@@ -50,3 +50,7 @@ class RegisterThrottle(SafeIPThrottle):
 
 class EmailResendThrottle(SafeUserThrottle):
     scope = "email_resend"
+
+
+class OrderThrottle(SafeUserThrottle):
+    scope = "orders"

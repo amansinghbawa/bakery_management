@@ -31,8 +31,11 @@ CUSTOMER_CODES = frozenset(
 )
 SERVICE_CODES = frozenset({Code.PRODUCTS_VIEW_ACTIVE, Code.INVENTORY_VIEW, Code.REPORTS_VIEW_SALES})
 
+# Admins manage the shop but do not buy: every code except placing orders.
+ADMIN_CODES = ALL_CODES - {Code.ORDERS_PLACE}
+
 ROLE_BUNDLES = {
-    "ADMIN": ALL_CODES,
+    "ADMIN": ADMIN_CODES,
     "CUSTOMER": CUSTOMER_CODES,
     "SERVICE": SERVICE_CODES,
 }
