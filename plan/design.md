@@ -263,8 +263,19 @@ All configuration comes from environment variables. Nothing secret is committed.
 | `BUSINESS_TIMEZONE` | `Asia/Kolkata` | yes | discount date rules |
 | `INTERNAL_NETWORK_CIDRS` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | optional | throttle allowlist |
 | `TRUSTED_PROXY_CIDRS` | empty | yes behind a proxy | client IP resolution |
-| `THROTTLE_IP` / `THROTTLE_LOGIN` | `300/min` / `5/min` | optional | per-IP limits |
+| `RATE_LIMIT_IP_PER_MINUTE` | `300` | optional | per-IP middleware |
+| `THROTTLE_USER` | `300/min` | optional | throttles |
 | `THROTTLE_REGISTER` / `THROTTLE_EMAIL_RESEND` | `5/hour` / `3/hour` | optional | throttles |
+| `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | empty | provider-specific | SMTP |
+| `EMAIL_TIMEOUT` | `10` | optional | SMTP (seconds) |
+| `LOG_LEVEL` | `INFO` | optional | logging |
+| `SECURE_SSL_REDIRECT` / `SECURE_HSTS_SECONDS` | `1` / `31536000` | optional | prod settings |
+| `DJANGO_SETTINGS_MODULE` | `config.settings.dev` (image default: prod) | yes | Django |
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `bakery` / `bakery` / none | yes | Compose builds `DATABASE_URL` |
+| `REDIS_PASSWORD` | none | yes | Compose builds `REDIS_URL` |
+| `INSTALL_DEV` | `true` | must be `false` | image build (test tools) |
+| `CRON_UTC_TIME` | `21:30` (03:00 IST) | optional | cron service |
+| `DB_WAIT_SECONDS` | `60` | optional | entrypoint |
 
 ## 5. Authentication
 
@@ -989,24 +1000,24 @@ flowchart LR
     subgraph Compose["docker compose"]
         W["web<br/>gunicorn, non-root,<br/>HEALTHCHECK /healthz/"]
         D[("db<br/>postgres:16<br/>volume: pgdata")]
-        M["migrate<br/>one-off: manage.py migrate"]
         R[("redis<br/>cache and throttles<br/>no host port")]
         C["cron<br/>daily cleanup"]
         X["mailpit<br/>dev profile only<br/>SMTP 1025, UI 8025"]
     end
     W --> D
-    M --> D
     W --> R
     C --> D
     W --> X
     Host["Host :8000"] --> W
 ```
 
-- `docker compose up` runs `migrate` once, then starts `web`, `redis`, and `cron`. Mailpit starts only with the `dev` profile.
+- `docker compose up` starts `db` and `redis`, then `web` and `cron` once both are healthy. The `web` entrypoint waits for the database and runs `migrate` (`RUN_MIGRATIONS=1`); `cron` does not migrate. Mailpit starts only with the `dev` profile.
+- Production: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d` (prod settings, no test tools, no Mailpit).
+- `cron` is a small shell loop (`scripts/cron.sh`), not crond, so the image needs no extra packages or root.
 - Redis has a password, and its port is not published to the host.
 - `web` waits for `db` to report healthy.
 - Secrets come from an `.env` file that is git-ignored. `.env.example` lists every variable.
-- Tests run with `docker compose run --rm web python manage.py test`.
+- Tests run with `docker compose run --rm web python manage.py test --settings=config.settings.test` (needs `INSTALL_DEV=true`). They run against Postgres.
 - Image: multi-stage build, pinned Python and dependency versions, non-root user, no `.env` or `.idea` copied in (see `.dockerignore`).
 
 ## 17. Observability (minimum)

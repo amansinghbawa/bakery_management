@@ -7,14 +7,14 @@
 
 ## Subtasks
 
-- [ ] 8.1 `Dockerfile`: multi-stage build, slim base, pinned Python and dependencies, non-root user, gunicorn with `GUNICORN_WORKERS`, `forwarded_allow_ips` from `TRUSTED_PROXY_CIDRS`.
-- [ ] 8.2 `.dockerignore`: `.env`, `.idea/`, `.git/`, `*.docx`, `db.sqlite3`, `ai-artifacts/` (if not needed at runtime).
-- [ ] 8.3 `docker-compose.yml`: `web`, `db` (Postgres 16), `redis` (password set, no host port), `cron` (daily cleanup), `mailpit` (dev profile only).
-- [ ] 8.4 Entrypoint waits for the database, runs `migrate`, and then starts gunicorn.
-- [ ] 8.5 `HEALTHCHECK` in the image and healthchecks in Compose.
-- [ ] 8.6 `.env.example` lists every variable in `design.md` section 4.
-- [ ] 8.7 Production overrides: `DEBUG=0`, secure cookies, HSTS, no Mailpit.
-- [ ] 8.8 Test command runs inside the container: `docker compose run --rm web python manage.py test`.
+- [x] 8.1 `Dockerfile`: multi-stage build, slim base, pinned Python and dependencies, non-root user, gunicorn with `GUNICORN_WORKERS`, `forwarded_allow_ips` from `TRUSTED_PROXY_CIDRS`.
+- [x] 8.2 `.dockerignore`: `.env`, `.idea/`, `.git/`, `*.docx`, `db.sqlite3`, `ai-artifacts/` (if not needed at runtime).
+- [x] 8.3 `docker-compose.yml`: `web`, `db` (Postgres 16), `redis` (password set, no host port), `cron` (daily cleanup), `mailpit` (dev profile only).
+- [x] 8.4 Entrypoint waits for the database, runs `migrate`, and then starts gunicorn.
+- [x] 8.5 `HEALTHCHECK` in the image and healthchecks in Compose.
+- [x] 8.6 `.env.example` lists every variable in `design.md` section 4.
+- [x] 8.7 Production overrides: `DEBUG=0`, secure cookies, HSTS, no Mailpit.
+- [x] 8.8 Test command runs inside the container: `docker compose run --rm web python manage.py test`.
 
 ## Acceptance
 
@@ -37,6 +37,18 @@
 | T8-09 | manual | Cron service runs cleanup commands (trigger once manually) | Commands exit 0 |
 | T8-10 | manual | `docker run --rm <image> ls -a /app` | No `.env` or `.idea` |
 | T8-11 | manual | `docker compose run --rm web python manage.py test` | Passes |
+
+## Notes
+
+- Docker is not available in the AI sandbox, so T8-01 to T8-11 still need a run on a machine with Docker. Checked without Docker:
+  - `docker compose config` (Compose v2.40.3) for dev and prod: services, published ports (8000, and 8025 in dev only), no db or redis ports, missing secrets rejected.
+  - Image startup path with gunicorn: entrypoint waits for the database (exit 1 with a clear message when unreachable), migrations on first start and none on the second, `/healthz/` 200, the `HEALTHCHECK` command exits 0, static files served by WhiteNoise, `cron.sh --once` exits 0.
+  - Prod settings: HSTS, `X-Frame-Options: DENY`, `nosniff`, HTTP redirected to HTTPS except `/healthz/`.
+- `requirements.txt` holds runtime packages (now with gunicorn and psycopg). `requirements-dev.txt` adds test and scan tools; the image installs it only when `INSTALL_DEV=true`.
+- Throttle rates now read `THROTTLE_*` variables, matching `design.md` section 4.
+- `.env` must not use inline comments: django-environ keeps them as part of the value.
+- Python 3.10 reached end of life in October 2026. It matches the tested environment; moving to 3.12 is a follow-up. Pin base images by digest for reproducible builds.
+- `mailpit` uses the `latest` tag (dev only).
 
 ## Review checklist
 
