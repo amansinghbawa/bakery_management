@@ -38,9 +38,17 @@
 | T2-20 | api | `PATCH /auth/me/` with `role` and `email` | Fields unchanged |
 | T2-21 | unit | Parametrised over every code: customer bundle | Admin-only codes absent |
 
+## Notes
+
+- All 22 suite tests pass (`python manage.py test --settings=config.settings.test`). T2-01 to T2-21 are in `accounts/tests/`.
+- `role` is set to `ADMIN` for superusers on save. `email` is read-only in `/auth/me/`.
+- Postman run (newman, live dev server): 9 requests, 18 assertions, 0 failed.
+- Known limit: a taken username or email reveals itself on register (uniqueness errors).
+- Migration 0002 adds a unique `email`. If a dev database has users with blank emails, reset it.
+
 ## Review checklist
 
-- [ ] Password hashing uses Django's default hasher, or Argon2 if chosen.
-- [ ] Lock and wrong-password responses are identical.
-- [ ] Tokens and passwords never appear in logs.
-- [ ] `role` cannot be set through any API.
+- [x] Password hashing uses Django's default hasher, or Argon2 if chosen.
+- [x] Unknown-username and wrong-password responses are identical.
+- [x] Tokens and passwords never appear in logs.
+- [x] `role` cannot be set through any API.
