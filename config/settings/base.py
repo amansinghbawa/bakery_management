@@ -1,4 +1,6 @@
 """Settings shared by every environment. dev, test, and prod import from here."""
+
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -25,6 +27,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "accounts",
     "catalog",
     "inventory",
@@ -34,6 +37,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "common.middleware.IPRateLimitMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -95,7 +99,33 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "common.pagination.StandardPagination",
     "PAGE_SIZE": 20,
     "EXCEPTION_HANDLER": "common.exceptions.api_exception_handler",
+    "DEFAULT_THROTTLE_CLASSES": ("common.throttles.SafeUserThrottle",),
+    "DEFAULT_THROTTLE_RATES": {
+        "user": "300/min",
+        "login": "5/min",
+        "register": "5/hour",
+        "orders": "30/min",
+        "email_resend": "3/hour",
+    },
 }
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=env.int("JWT_ACCESS_MINUTES", default=15)),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=env.int("JWT_REFRESH_DAYS", default=7)),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
+
+# Network rules (design.md section 5.2)
+RATE_LIMIT_IP_PER_MINUTE = env.int("RATE_LIMIT_IP_PER_MINUTE", default=300)
+INTERNAL_NETWORK_CIDRS = env.list(
+    "INTERNAL_NETWORK_CIDRS", default=["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+)
+TRUSTED_PROXY_CIDRS = env.list("TRUSTED_PROXY_CIDRS", default=[])
+
+# Account lockout (design.md section 5.4)
+LOGIN_LOCK_THRESHOLD = env.int("LOGIN_LOCK_THRESHOLD", default=5)
+LOGIN_LOCK_MINUTES = env.int("LOGIN_LOCK_MINUTES", default=15)
 
 # Shared cache for throttles (Redis). "local" is the per-process fallback used in task 02.
 CACHES = {
