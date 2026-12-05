@@ -9,6 +9,8 @@ urlpatterns = [
     path("api/v1/auth/", include("accounts.urls")),
     path("api/v1/", include("catalog.urls")),
     path("api/v1/", include("inventory.urls")),
+    path("api/v1/", include("discounts.urls")),
+    path("api/v1/", include("orders.urls")),
     path(settings.ADMIN_PATH, admin.site.urls),
 ]
 

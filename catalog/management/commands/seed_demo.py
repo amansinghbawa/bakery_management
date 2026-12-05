@@ -8,6 +8,7 @@ from django.db import transaction
 
 from accounts.models import User
 from catalog.models import BakeryItem, Ingredient, RecipeLine
+from discounts.models import DiscountRule
 from inventory.services import adjust_stock
 
 INGREDIENTS = [
@@ -78,7 +79,18 @@ class Command(BaseCommand):
                     RecipeLine(bakery_item=item, ingredient=ingredients[i], percentage=Decimal(p))
                     for i, p in recipe
                 )
-                adjust_stock(target=item, delta=stock, reason="RESTOCK", note="seed_demo")
+                # Opening stock goes through the stock service like any other change.
+                adjust_stock(target=item, delta=stock)
+        DiscountRule.objects.get_or_create(
+            name="Cupcake 10% off (6 or more)",
+            defaults={
+                "discount_type": "PERCENT",
+                "value": Decimal("10"),
+                "applies_to": "ITEM",
+                "bakery_item": BakeryItem.objects.get(name="Chocolate Cupcake"),
+                "min_quantity": 6,
+            },
+        )
         self.stdout.write(self.style.SUCCESS("Demo data ready: demo_admin, demo_customer."))
 
     def _user(self, username, password, **fields):
