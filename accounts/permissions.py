@@ -27,8 +27,9 @@ CUSTOMER_CODES = frozenset(
     {Code.PRODUCTS_VIEW_ACTIVE, Code.ORDERS_PLACE, Code.ORDERS_VIEW_OWN, Code.USERS_VIEW_SELF}
 )
 
-# Admins manage the shop but do not buy: every code except placing orders.
-ADMIN_CODES = ALL_CODES - {Code.ORDERS_PLACE}
+# Admins manage the shop through the admin endpoints. The customer-facing codes are left out,
+# so admins get 403 on /products/ and /orders/ (plan.md section 5 endpoint table).
+ADMIN_CODES = ALL_CODES - {Code.PRODUCTS_VIEW_ACTIVE, Code.ORDERS_PLACE, Code.ORDERS_VIEW_OWN}
 
 ROLE_BUNDLES = {
     "ADMIN": ADMIN_CODES,
