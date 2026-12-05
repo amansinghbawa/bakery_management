@@ -36,6 +36,18 @@
 | T8-10 | manual | `docker run --rm <image> ls -a /app` | No `.env` or `.idea` |
 | T8-11 | manual | `docker compose run --rm web python manage.py test` | Passes |
 
+## Notes
+
+- Docker is not available in the AI sandbox, so the T8 cases still need a run on a machine with Docker. Checked without Docker (rerun on the full app after tasks 03 to 07):
+  - `docker compose config` (Compose v2.40.3) for dev and prod: services, published ports (8000 only), no db port, missing secrets rejected.
+  - Image startup path with gunicorn: entrypoint waits for the database (exit 1 with a clear message when unreachable), migrations on first start and none on the second, `/healthz/` 200, the `HEALTHCHECK` command exits 0, static files served by WhiteNoise.
+  - Prod settings: HSTS, `X-Frame-Options: DENY`, `nosniff`, HTTP redirected to HTTPS except `/healthz/`.
+- `requirements.txt` holds runtime packages (now with gunicorn and psycopg). `requirements-dev.txt` adds test and lint tools; the image installs it only when `INSTALL_DEV=true`.
+- `.env` must not use inline comments: django-environ keeps them as part of the value.
+- Python 3.10 reached end of life in October 2026. It matches the tested environment; moving to 3.12 is a follow-up. Pin base images by digest for reproducible builds.
+- Gunicorn's access log uses the path without the query string, so query values never reach access logs (task 07.5).
+- `.env.example` sets the order settings (`IDEMPOTENCY_WINDOW_HOURS`, `ORDER_MAX_LINES`, `ORDER_MAX_QTY_PER_LINE`) and the business timezone.
+
 ## Review checklist
 
 - [ ] No secrets in the image or in Compose files (values come from `.env`).
