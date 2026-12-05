@@ -1,0 +1,45 @@
+# Same commands as the README. Runs the suite on PostgreSQL, so the concurrency tests run too.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: bakery
+          POSTGRES_USER: bakery
+          POSTGRES_PASSWORD: bakery-ci-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bakery -d bakery"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://bakery:bakery-ci-password@localhost:5432/bakery
+      DJANGO_SETTINGS_MODULE: config.settings.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt; else pip install -r requirements.txt; fi
+      - name: Lint
+        run: ruff check .
+      - name: Migrations are up to date
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tests with coverage
+        run: |
+          coverage run manage.py test --settings=config.settings.test
+          coverage report --fail-under=85
+      - name: Bandit
+        run: bandit -c pyproject.toml -r .
+      - name: pip-audit
+        run: pip-audit -r requirements.txt

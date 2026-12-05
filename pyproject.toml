@@ -5,3 +5,16 @@ extend-exclude = ["*/migrations/*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.bandit]
+# Test files use fixed passwords and tokens on purpose (B105/B106). Application code is scanned.
+exclude_dirs = ["tests", ".venv", "venv", "node_modules"]
+
+[tool.coverage.run]
+branch = true
+source = ["accounts", "catalog", "common", "discounts", "inventory", "orders"]
+omit = ["*/migrations/*", "*/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
