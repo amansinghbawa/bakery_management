@@ -1,0 +1,7 @@
+-r requirements.txt
+
+# Development and test tooling
+time-machine==3.5.1
+coverage==7.16.2
+hypothesis==6.168.5
+ruff==0.17.6
