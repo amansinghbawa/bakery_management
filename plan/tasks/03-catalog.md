@@ -7,16 +7,16 @@
 
 ## Subtasks
 
-- [ ] 3.1 `Ingredient` model: unique name, unit choice (`g`, `ml`, `piece`), `cost_per_unit >= 0`, `stock_quantity >= 0` (check constraint), `is_active`.
-- [ ] 3.2 `BakeryItem` model: unique name, category, description, `batch_size > 0`, `units_per_batch > 0`, `selling_price >= 0`, `stock_quantity >= 0`, `is_active`.
-- [ ] 3.3 `RecipeLine` model: unique on (item, ingredient), percentage between 0.01 and 100 with at most two decimals.
-- [ ] 3.4 `catalog/validators.py`: `validate_recipe_percentages()`, used by the API serializer and the admin form.
-- [ ] 3.5 `catalog/costing.py` (pure): `batch_cost()`, `cost_price()`, `margin_percent()`.
-- [ ] 3.6 Serializers: `IngredientSerializer`, `BakeryItemAdminSerializer` (nested recipe, cost, margin), `ProductPublicSerializer` (no cost, no ingredients).
-- [ ] 3.7 Admin endpoints: `/admin/ingredients/`, `/admin/bakery-items/`, and `PUT /admin/bakery-items/{id}/recipe/` (in a transaction).
-- [ ] 3.8 Public `GET /products/` and `GET /products/{id}/`, active items only, paginated. Optional: `category` and `search` filters.
-- [ ] 3.9 Deactivate action on items and ingredients. Hard delete is blocked once an item has order lines (enforced in 05).
-- [ ] 3.10 Declare `required_codes` on every view.
+- [x] 3.1 `Ingredient` model: unique name, unit choice (`g`, `ml`, `piece`), `cost_per_unit >= 0`, `stock_quantity >= 0` (check constraint), `is_active`.
+- [x] 3.2 `BakeryItem` model: unique name, category, description, `batch_size > 0`, `units_per_batch > 0`, `selling_price >= 0`, `stock_quantity >= 0`, `is_active`.
+- [x] 3.3 `RecipeLine` model: unique on (item, ingredient), percentage between 0.01 and 100 with at most two decimals.
+- [x] 3.4 `catalog/validators.py`: `validate_recipe_percentages()`, used by the API serializer and the admin form.
+- [x] 3.5 `catalog/costing.py` (pure): `batch_cost()`, `cost_price()`, `margin_percent()`.
+- [x] 3.6 Serializers: `IngredientSerializer`, `BakeryItemAdminSerializer` (nested recipe, cost, margin), `ProductPublicSerializer` (no cost, no ingredients).
+- [x] 3.7 Admin endpoints: `/admin/ingredients/`, `/admin/bakery-items/`, and `PUT /admin/bakery-items/{id}/recipe/` (in a transaction).
+- [x] 3.8 Public `GET /products/` and `GET /products/{id}/`, active items only, paginated. Optional: `category` and `search` filters.
+- [x] 3.9 Deactivate action on items and ingredients. Hard delete is blocked once an item has order lines (enforced in 05).
+- [x] 3.10 Declare `required_codes` on every view.
 
 ## Acceptance
 
@@ -49,8 +49,17 @@
 | T3-19 | api | Duplicate item name | 400, not 500 |
 | T3-20 | api | Anonymous `GET /products/` | 401 |
 
+## Notes
+
+- Tests T3-01 to T3-20 are in `catalog/tests/` (plus extra cases: rounding, float rejection, filters, read-only stock, deactivate).
+- Postman folders `Catalog (admin)` and `Products (customer)`.
+- `seed_demo` creates demo_admin, demo_customer, ingredients, and items for manual and Postman runs. It refuses to run with `DEBUG` off unless `--force`.
+- Item `stock_quantity` and ingredient `stock_quantity` are read-only in the catalog API. Task 04 adds the stock endpoints that write the ledger.
+- Full `PUT` on an item returns 405. `PUT` is used only for `.../recipe/`.
+- Deleting an item with order lines returns 409 `item_in_use` (protected foreign key, task 05).
+
 ## Review checklist
 
-- [ ] One validator for percentages, used by the API and the admin.
-- [ ] Cost is derived, not stored on the item.
-- [ ] No `float` in costing.
+- [x] One validator for percentages, used by the API and the admin.
+- [x] Cost is derived, not stored on the item.
+- [x] No `float` in costing.
