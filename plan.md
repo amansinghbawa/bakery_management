@@ -45,7 +45,7 @@ This plan covers the backend-only Bakery Management Application described in the
 
 ```
 User (AbstractUser)
-  role: ADMIN | CUSTOMER          (role is never accepted from public registration)
+  role: ADMIN | CUSTOMER (role is never accepted from public registration)
 
 Ingredient
   name (unique), unit (g, ml, piece), cost_per_unit (Decimal >= 0), is_active
@@ -65,16 +65,17 @@ DiscountRule
   name, is_active, discount_type (PERCENT | FIXED), value (Decimal),
   applies_to (ALL | CATEGORY | ITEM), category (nullable), bakery_item (nullable FK),
   min_quantity (int, default 1), min_order_total (Decimal, default 0),
-  valid_from, valid_until (nullable), priority (int)
+  valid_from, valid_until (nullable dates, in BUSINESS_TIMEZONE), priority (int)
 
 Order
   customer (FK User), created_at (UTC), status (PLACED | CANCELLED),
-  idempotency_key (nullable, UNIQUE per customer),
-  subtotal, discount_total, grand_total (Decimal)
+  idempotency_key (nullable, UNIQUE per customer; honoured for 24 hours, cleared when reused after that),
+  subtotal, discount_total, grand_total, total_cost (Decimal)
 
 OrderLine
   order (FK), bakery_item (FK, PROTECT), quantity (int, 1-100),
-  unit_price (snapshot), line_discount (snapshot), line_total
+  unit_price (snapshot), line_discount (snapshot), line_total,
+  unit_cost (snapshot), line_cost (snapshot), rule_name (snapshot)
 
 Bill: a read-only view of an Order (no separate table). It is rendered from the stored snapshots.
 ```
@@ -183,7 +184,7 @@ Role bundles:
 | Role | Codes |
 |---|---|
 | CUSTOMER | `products.view_active`, `orders.place`, `orders.view_own`, `users.view_self` |
-| ADMIN | All codes above |
+| ADMIN | All codes above except `products.view_active`, `orders.place`, and `orders.view_own` (admins use the admin endpoints) |
 
 Admins manage the business and do not place customer orders, so `orders.place` stays with customers only.
 
@@ -289,6 +290,8 @@ Customers must not see cost price or ingredient data. Tests assert that the cust
 bakery/
 ├── README.md
 ├── plan.md
+├── requirement.md
+├── plan/                    # design.md, concepts.md, tasks/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .dockerignore
@@ -352,6 +355,17 @@ Run with `python manage.py test` locally and `docker compose run --rm web python
 - Replaying an order with the same `Idempotency-Key` returns the original order and deducts stock only once.
 - Reusing a key with a different payload returns 409.
 
+**API tests: registration**
+- Registration returns 201 with the account and no password.
+- A duplicate email, in any letter case, returns 400 and creates no account.
+- A newly registered customer can use customer endpoints straight away.
+
+**Expiry and time tests**
+- An idempotency key older than the window can be reused: a replay creates a new order and the old order remains.
+- A discount valid until today in Asia/Kolkata applies at 23:30 IST and is inactive at 00:30 IST the next day (time-travel test).
+- The cost snapshot on a past order does not change after an ingredient price update.
+- A customer bill has no cost fields. The admin order list shows line cost.
+
 **API tests: data and queries**
 - Pagination returns the expected page size and respects the maximum, and every list endpoint is paginated.
 - A product with order history cannot be hard-deleted.
@@ -383,7 +397,7 @@ Planned branches that were folded into others: `feature/discounts` (into `featur
 
 ## 11. Requirement Traceability
 
-This table checks each item in the assignment against the plan.
+Each item in the assignment, with the code that covers it and the tests that check it. Test IDs are in `plan/tasks/`.
 
 | Assignment requirement | Code | Tests |
 |---|---|---|
@@ -448,7 +462,8 @@ Scaling and operations, for when load requires them:
 
 - All must-haves in section 1 are implemented and demonstrable.
 - Every security measure in section 5 that is marked for the current milestones is in place and tested.
-- `docker compose up` starts the app and the database, and `/healthz/` responds.
+- `docker compose up -d --build` starts the app and the database, and `/healthz/` responds.
+- A new customer can register, log in, and place an order straight away.
 - `python manage.py test` and the Docker test command both pass.
 - `ruff` runs clean and coverage is reported.
 - README covers setup, environment variables, API examples, and test commands.
