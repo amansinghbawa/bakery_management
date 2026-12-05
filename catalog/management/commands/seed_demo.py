@@ -1,0 +1,91 @@
+"""Demo data for manual checks and Postman. Idempotent. Refuses to run with DEBUG off."""
+
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+
+from accounts.models import User
+from catalog.models import BakeryItem, Ingredient, RecipeLine
+
+INGREDIENTS = [
+    ("Flour", "g", "0.0400"),
+    ("Sugar", "g", "0.0600"),
+    ("Butter", "g", "0.5000"),
+    ("Cocoa", "g", "0.8000"),
+    ("Eggs", "piece", "7.0000"),
+]
+# name, category, batch_size, units, price, stock, recipe
+ITEMS = [
+    (
+        "Chocolate Cupcake",
+        "cakes",
+        "1000",
+        20,
+        "45.00",
+        50,
+        [("Flour", "40.00"), ("Sugar", "25.00"), ("Butter", "20.00"), ("Cocoa", "15.00")],
+    ),
+    (
+        "Butter Croissant",
+        "pastry",
+        "1000",
+        25,
+        "60.00",
+        30,
+        [("Flour", "55.00"), ("Butter", "40.00"), ("Sugar", "5.00")],
+    ),
+    ("Plain Bread", "bread", "1000", 2, "80.00", 10, [("Flour", "95.00"), ("Sugar", "5.00")]),
+]
+
+
+class Command(BaseCommand):
+    help = "Create demo users, ingredients, and bakery items (development only)."
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--password", default="demo-pass-12345", help="Password for demo users."
+        )
+        parser.add_argument("--force", action="store_true", help="Run even when DEBUG is off.")
+
+    @transaction.atomic
+    def handle(self, *args, **options):
+        if not settings.DEBUG and not options["force"]:
+            raise CommandError("seed_demo is for development. Use --force to run with DEBUG off.")
+        password = options["password"]
+        self._user("demo_admin", password, role="ADMIN", is_staff=True, is_superuser=True)
+        self._user("demo_customer", password, role="CUSTOMER")
+
+        ingredients = {}
+        for name, unit, cost in INGREDIENTS:
+            ingredients[name], _ = Ingredient.objects.get_or_create(
+                name=name, defaults={"unit": unit, "cost_per_unit": Decimal(cost)}
+            )
+        for name, category, batch, units, price, stock, recipe in ITEMS:
+            item, created = BakeryItem.objects.get_or_create(
+                name=name,
+                defaults={
+                    "category": category,
+                    "batch_size": Decimal(batch),
+                    "units_per_batch": units,
+                    "selling_price": Decimal(price),
+                    "stock_quantity": stock,
+                },
+            )
+            if created:
+                RecipeLine.objects.bulk_create(
+                    RecipeLine(bakery_item=item, ingredient=ingredients[i], percentage=Decimal(p))
+                    for i, p in recipe
+                )
+        self.stdout.write(self.style.SUCCESS("Demo data ready: demo_admin, demo_customer."))
+
+    def _user(self, username, password, **fields):
+        user, created = User.objects.get_or_create(
+            username=username,
+            defaults={"email": f"{username}@example.com", **fields},
+        )
+        if created:
+            user.set_password(password)
+            user.save()
+        return user
