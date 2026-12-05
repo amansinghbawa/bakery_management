@@ -36,6 +36,8 @@ This plan covers the backend-only Bakery Management Application described in the
 | Framework | Django 5.x + Django REST Framework | Preferred by the brief; Django Admin comes built in. |
 | Auth | `djangorestframework-simplejwt` with rotation and blacklist | Standard JWT, with short-lived access tokens and rotating refresh tokens. |
 | Database | SQLite for local development, PostgreSQL in Docker | Both are allowed. Postgres gives proper row locking and is the production target. |
+| Throttling and cache | Redis (Django cache backend), shared by all containers | Rate limits must be global, not per container. |
+| Email | Mailpit in development, SMTP provider in production | Mailpit catches mail locally without sending it to real people. |
 | Server | gunicorn behind the Docker container | Production-style process model with configurable workers. |
 | Static analysis and deps | `bandit`, `pip-audit` | Catches common Python security issues and vulnerable dependencies. |
 | Tests | Django's test runner (`manage.py test`) | No extra dependency; the brief accepts it. |
@@ -46,7 +48,9 @@ This plan covers the backend-only Bakery Management Application described in the
 
 ```
 User (AbstractUser)
-  role: ADMIN | CUSTOMER          (role is never accepted from public registration)
+  role: ADMIN | CUSTOMER | SERVICE (role is never accepted from public registration)
+  email_verified (bool)            (unverified customers cannot place orders)
+  failed_login_count (int), failed_login_at, locked_until (nullable datetime)
 
 Ingredient
   name (unique), unit (g, ml, piece), cost_per_unit (Decimal), stock_quantity (Decimal >= 0),
@@ -72,16 +76,17 @@ DiscountRule
   name, is_active, discount_type (PERCENT | FIXED), value (Decimal),
   applies_to (ALL | CATEGORY | ITEM), category (nullable), bakery_item (nullable FK),
   min_quantity (int, default 1), min_order_total (Decimal, default 0),
-  valid_from, valid_until (nullable), priority (int)
+  valid_from, valid_until (nullable dates, in BUSINESS_TIMEZONE), priority (int)
 
 Order
   customer (FK User), created_at (UTC), status (PLACED | CANCELLED),
-  idempotency_key (nullable, UNIQUE per customer),
-  subtotal, discount_total, grand_total (Decimal)
+  idempotency_key (nullable, UNIQUE per customer; cleared after 24 hours, order kept),
+  subtotal, discount_total, grand_total, total_cost (Decimal)
 
 OrderLine
   order (FK), bakery_item (FK, PROTECT), quantity (int, 1-100),
-  unit_price (snapshot), line_discount (snapshot), line_total
+  unit_price (snapshot), line_discount (snapshot), line_total,
+  unit_cost (snapshot), line_cost (snapshot), rule_name (snapshot)
 
 Bill: a read-only view of an Order (no separate table). It is rendered from the stored snapshots.
 ```
@@ -122,6 +127,9 @@ For a batch of `batch_size` base units, the batch cost is the sum over recipe li
 7. **Money.** `Decimal` everywhere. Rounding to 2 decimal places happens once per line, with `ROUND_HALF_UP`. The server computes every price; the client never sends a price.
 8. **Admin panel.** Ingredients, bakery items with inline recipe lines, discount rules, inventory movements (read-only), orders (read-only), and users. Recipe validation is also enforced in the admin form. Access requires `is_staff` **and** `role == ADMIN`; customers who try to log in to the Django Admin are refused.
 9. **Idempotent order placement.** `POST /orders/` accepts an `Idempotency-Key` header. Replaying the same key from the same customer returns the original order (200) without deducting stock again. Reusing a key with a different payload returns 409.
+10. **Business timezone for discount dates.** Timestamps are stored in UTC. Discount `valid_from` and `valid_until` are calendar dates interpreted in `BUSINESS_TIMEZONE` (`Asia/Kolkata` by default), so a promotion ends at the same local time for every customer.
+11. **Cost snapshots.** Each order line stores the unit cost and line cost at the time of sale. Margin reports use these values, so later ingredient price changes do not rewrite history. Customers never see cost fields.
+12. **Login protection without a Redis dependency.** Throttles use Redis when it is available and a per-container limiter when it is not. Account lockout is stored in the database. Login stays protected during a Redis outage, and the outage does not block legitimate users.
 
 ## 5. Security Measures
 
@@ -130,14 +138,16 @@ These are built into the milestones in section 10, not added later.
 **Authentication and sessions**
 - Access tokens expire after 15 minutes. Refresh tokens expire after 7 days.
 - `ROTATE_REFRESH_TOKENS = True` and `BLACKLIST_AFTER_ROTATION = True`, so a stolen refresh token stops working after one use.
-- Logout blacklists the refresh token.
+- Logout blacklists the refresh token. Expired and blacklisted tokens are removed daily by `flushexpiredtokens` (section 5, expiry and cleanup).
 - Passwords use Django's validators, with a minimum length of 12.
 - Login and registration are throttled per IP (see below). Login errors use one generic message and do not reveal whether an email or username exists.
+- Account lockout: 5 failed logins within 15 minutes lock the account for 15 minutes. Counters are stored in the database, so lockout works during a Redis outage and across containers. A locked account gets the same generic 401 as a wrong password. The owner receives an email when a lock starts.
 
 **Authorization**
 - Default-deny: `DEFAULT_PERMISSION_CLASSES = [IsAuthenticated]`. Public endpoints opt in explicitly.
 - Role is set only by admins. The registration serializer ignores or rejects any `role` field, and `PATCH` on users cannot change role through the API.
 - Object-level checks on every customer resource, and querysets are filtered by owner so that a guessed ID returns 404.
+- Unverified customers hold only `users.view_self` and the resend action, so they can read their profile but not place orders.
 
 **Input handling**
 - Serializers use explicit `fields` lists. Unknown fields are rejected, not silently accepted.
@@ -145,7 +155,34 @@ These are built into the milestones in section 10, not added later.
 - All SQL goes through the ORM. No raw queries built from input.
 
 **Abuse prevention**
-- DRF throttling: `anon` for login and registration (for example 5 per minute per IP), `user` for order placement (for example 30 per minute per user), and a general rate for the rest of the API. Throttled requests return 429 with `Retry-After`.
+- Redis-backed throttling, shared by every container. Per-IP limits use the resolved client IP.
+  - `ip`: 300 per minute per IP, on every request, authenticated or not. It stops one source from spreading requests across many accounts, and it limits invalid-token floods.
+  - `login`: 5 per minute per IP. `register`: 5 per hour per IP. These limit credential stuffing and sign-up abuse.
+  - `user`: 300 per minute per account. `orders`: 30 per minute per account. `email_resend`: 3 per hour per account.
+  - Throttled requests return 429 with `Retry-After`.
+- Internal microservices on an IP allowlist skip the general and order throttles. They never skip the authentication scopes. See the internal services block below.
+
+**Email verification**
+- Registration creates an unverified customer and emails a signed link that is valid for 24 hours.
+- The registration response is the same whether or not the address already exists, so the API cannot be used to discover registered emails. An existing address receives a notice instead.
+- Unverified customers can log in and resend the email. They cannot place orders (`email_not_verified`).
+- Resend is limited to 3 per hour per account.
+- Development and tests use Mailpit as a local mail catcher, so emails can be inspected in its web UI. Mailpit is a development tool only. Production uses an SMTP provider configured through environment variables.
+
+**Throttling and internal services**
+- Throttle counters live in Redis, so every container shares one count. Without this, a limit of 5 per minute becomes 5 per container.
+- Redis failure policy: each container falls back to its own in-memory limiter. Every scope stays limited, but the limit is per container. Redis failures raise an alert.
+- Allowlisted internal networks skip the general and order throttles only. Authentication scopes always apply.
+- The client IP comes from the socket address. `X-Forwarded-For` is read only when the immediate peer is a trusted proxy, and then the rightmost untrusted address is used, so a client cannot spoof its address.
+- Shared IPs (offices, mobile carriers) share one per-IP bucket. `ip` is set high for this reason. `login` is the tightest per-IP limit and is the one most likely to affect shared addresses.
+- An IP allowlist does not grant data access. Internal services authenticate with a dedicated `SERVICE` account and a JWT, limited to a small permission bundle.
+
+**Expiry and cleanup**
+- Expired and blacklisted refresh tokens are removed daily with `flushexpiredtokens`.
+- Idempotency keys are cleared after 24 hours by `expire_idempotency_keys`. The order is kept, and only the key is removed. The pre-check also ignores keys older than the window, so a delayed cleanup never changes behaviour.
+- Email verification links expire by signature age, so there is nothing to store or clean up.
+- Throttle counters expire through their Redis TTL.
+- A `cron` service in Docker Compose runs both cleanup commands daily at 03:00 Asia/Kolkata time.
 
 **Settings and deployment**
 - `DEBUG = False` in production. `SECRET_KEY`, database credentials, and `ALLOWED_HOSTS` come from environment variables. No secrets in the repo or the image.
@@ -239,7 +276,7 @@ Future option (not in phase 1): split ADMIN into staff sub-groups such as Catalo
 - **UTC storage.** All timestamps are stored in UTC and converted at the presentation layer.
 
 **Designed, documented, and not built (roadmap)**
-- **Caching.** Product listing and product detail can be cached in Redis, with invalidation on admin update. This is the first thing to add when product reads dominate.
+- **Caching.** Product listing and product detail can be cached in the same Redis instance that serves throttles, with invalidation on admin update. This is the first thing to add when product reads dominate.
 - **Read replicas.** Order history and reports can be routed to a replica. The ORM database router makes this a configuration change.
 - **Connection pooling.** PgBouncer in front of Postgres once the number of containers grows.
 - **Background work.** Best-seller aggregation, report generation, and email receipts would move to a queue (Celery or RQ). The synchronous order path stays fast because it does not wait on them.
@@ -372,6 +409,33 @@ Run with `python manage.py test` locally and `docker compose run --rm web python
 - Replaying an order with the same `Idempotency-Key` returns the original order and deducts stock only once.
 - Reusing a key with a different payload returns 409.
 
+**API tests: email verification**
+- Registration with an existing email returns the same response shape as a new one, and sends the notice email.
+- A valid token verifies the account. An expired or tampered token is rejected.
+- An unverified customer cannot place an order (403 `email_not_verified`) but can resend the email.
+- A fourth resend within an hour returns 429.
+
+**API tests: throttles and internal allowlist**
+- Limits are shared across two app instances (Redis-backed test, run in Docker Compose).
+- The `ip` limit counts requests from one address across different accounts, and it counts requests with invalid tokens.
+- `login` and `register` limits apply per address, even when the username or email changes.
+- A request from an allowlisted IP skips the order throttle but still needs a valid token.
+- A public IP sending a spoofed `X-Forwarded-For` header does not get the bypass.
+- Login throttling still applies to allowlisted IPs.
+- With Redis stopped, login is still throttled by the local limiter, and order placement still works (manual check in Compose).
+
+**Account lockout**
+- Five failures from different IPs lock the account. The correct password is refused until the lock expires.
+- The lock expires after 15 minutes. A successful login resets the counter.
+- A locked account gets the same generic 401 as a wrong password.
+
+**Expiry and time tests**
+- An idempotency key older than the window is cleared, the order remains, and a replay creates a new order.
+- The cleanup command removes expired blacklisted tokens.
+- A discount valid until today in Asia/Kolkata applies at 23:30 IST and is inactive at 00:30 IST the next day (time-travel test).
+- The cost snapshot on a past order does not change after an ingredient price update.
+- A customer bill has no cost fields. The admin order list shows line cost.
+
 **API tests: data and queries**
 - Pagination returns the expected page size and respects the maximum.
 - Bill and order-history endpoints stay within a fixed query count (`assertNumQueries`).
@@ -386,16 +450,16 @@ Branch model: `main` for stable work, feature branches named `feature/<topic>`, 
 
 | # | Branch | Work | Output |
 |---|---|---|---|
-| 1 | `chore/bootstrap` | Django project, DRF, settings split, `.gitignore`, `.env.example`, `requirements.txt`, first commit | Runnable empty project |
-| 2 | `feature/accounts` | Custom User with role, register (role ignored), JWT with rotation and blacklist, password validators, throttles, permission codes and role bundles (`accounts/permissions.py`), default-deny, auth tests | Auth working and hardened |
+| 1 | `chore/bootstrap` | Django project, DRF, settings split, `.gitignore`, `.env.example`, `requirements.txt`, Redis cache configuration, first commit | Runnable empty project |
+| 2 | `feature/accounts` | Custom User (role, email_verified, lockout fields), register, email verification with Mailpit in development, JWT with rotation and blacklist, password validators, permission codes and role bundles, `SERVICE` role, Redis-backed throttles with local fallback, per-IP limit on all requests, internal IP allowlist for general scopes, account lockout, auth tests | Auth working and hardened |
 | 3 | `feature/catalog` | Ingredient and BakeryItem models, RecipeLine, validation, cost calculation, admin APIs, soft delete with PROTECT | Recipes validated at 100% |
 | 4 | `feature/inventory` | Stock fields and constraints, `InventoryMovement` ledger, adjustment service, inventory summary and movement endpoints | Auditable stock management |
-| 5 | `feature/discounts` | DiscountRule model, pure engine, admin CRUD, unit tests | Discount rules |
-| 6 | `feature/orders` | Order placement with locking, idempotency key, bill endpoint, paginated history with ownership scoping, indexes | Customer ordering |
+| 5 | `feature/discounts` | DiscountRule model, pure engine, business-timezone date rules, admin CRUD, unit and time-travel tests | Discount rules |
+| 6 | `feature/orders` | Order placement with locking, idempotency key with 24-hour window, cost snapshots on order lines, bill endpoint, paginated history with ownership scoping, indexes | Customer ordering |
 | 7 | `feature/django-admin` | `ModelAdmin` configuration, inline recipes, read-only orders and movements, staff and role check, configurable admin URL | Admin panel |
 | 8 | `feature/pagination-and-healthz` | Pagination defaults, `/healthz/`, `select_related` and `assertNumQueries` tests | Scalable reads |
 | 9 | `test/suite-hardening` | Fill gaps across unit, inventory, API, security, and idempotency tests; permission matrix test that checks every route declares its codes; coverage check | Full test suite |
-| 10 | `chore/docker` | Multi-stage Dockerfile, non-root user, `.dockerignore`, `HEALTHCHECK`, compose with Postgres, entrypoint runs migrations, production settings | Hardened container |
+| 10 | `chore/docker` | Multi-stage Dockerfile, non-root user, `.dockerignore`, `HEALTHCHECK`, Compose with Postgres, Redis, Mailpit (development profile), `cron` service for cleanup commands, production settings | Hardened container |
 | 11 | `chore/security-scan` | `bandit` and `pip-audit` configuration, pinned requirements, audit history for prices and recipes | Scans documented and passing |
 | 12 | `docs/readme-postman` | README with setup, API examples, test and scan commands; Postman collection; `ai-artifacts/` | Documentation |
 | 13 | `docs/plan` | Final `plan.md` updated to match what was built, including the roadmap section | Plan matches code |
@@ -430,6 +494,11 @@ This table checks each item in the assignment against the plan.
 | README, Postman collection | Milestone 12 |
 | Git usage: clear messages, branches, incremental commits | Section 10 |
 | `plan.md` | This file |
+| Email verification after registration | Section 5 (email verification); milestone 2 |
+| Throttling works across containers | Section 5 (Redis-backed throttles); milestone 2 |
+| Login protection survives a Redis outage | Section 5 (account lockout, local fallback); milestone 2 |
+| Per-IP limit on all requests and per-address login limits | Section 5 (throttling); milestone 2 |
+| Cost and discount dates are reliable over time | Section 4 decisions 10 and 11; milestones 5 and 6 |
 | `ai-artifacts/` with prompts and design notes | Section 8; milestone 12 |
 | Be able to explain every part | Section 14 |
 
@@ -459,12 +528,18 @@ This table checks each item in the assignment against the plan.
 5. **Existing `main.py`.** The folder contains a PyCharm template `main.py` and an `.idea/` directory. The plan assumes `main.py` is removed once the Django project is scaffolded. This is not done automatically.
 6. **Discount stacking.** Assumed: one discount per line, highest priority wins. Stacking is a possible extension.
 7. **Throttle and cap values.** The numbers in sections 5 and 3 are reasonable defaults and are configurable through settings.
+8. **Internal service identity.** Assumed: each internal microservice gets its own `SERVICE` user with a small bundle. Confirm the list of services and what each needs to read.
+9. **Allowlisted networks.** Assumed: private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`). Confirm the actual network ranges for the internal services.
+10. **Business timezone.** Assumed: `Asia/Kolkata`. Confirm that discount dates should follow this zone.
+11. **Lockout policy.** Assumed: 5 failures in 15 minutes, 15-minute lock. Confirm the thresholds, and whether admin accounts need stricter values.
+12. **Per-IP rates.** Assumed: `ip` 300 per minute, `login` 5 per minute. Confirm both, including whether offices or carrier NAT need a higher `login` limit.
 
 ## 14. Definition of Done
 
 - All must-haves in section 1 are implemented and demonstrable.
 - Every security measure in section 5 that is marked for the current milestones is in place and tested.
-- `docker compose up` starts the app and the database, and `/healthz/` responds.
+- `docker compose up` starts the app, database, Redis, and Mailpit, and `/healthz/` responds.
+- A new account receives its verification email in Mailpit's web UI.
 - `python manage.py test` and the Docker test command both pass.
 - `bandit` and `pip-audit` run clean, or any accepted findings are documented in the README.
 - README covers setup, environment variables, API examples, test commands, and scan commands.
