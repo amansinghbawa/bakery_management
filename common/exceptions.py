@@ -1,0 +1,52 @@
+"""One error shape for every response: {"error": {"code", "message", "details"}}."""
+import logging
+
+from django.http import JsonResponse
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import exception_handler as drf_exception_handler
+
+logger = logging.getLogger(__name__)
+
+CODE_BY_STATUS = {
+    status.HTTP_400_BAD_REQUEST: "validation_error",
+    status.HTTP_401_UNAUTHORIZED: "unauthenticated",
+    status.HTTP_403_FORBIDDEN: "permission_denied",
+    status.HTTP_404_NOT_FOUND: "not_found",
+    status.HTTP_405_METHOD_NOT_ALLOWED: "method_not_allowed",
+}
+
+
+def error_body(code, message, details=None):
+    return {"error": {"code": code, "message": message, "details": details}}
+
+
+def api_exception_handler(exc, context):
+    response = drf_exception_handler(exc, context)
+    if response is None:
+        # Not a DRF exception: log the traceback, return no internal detail.
+        logger.exception("Unhandled error", exc_info=exc)
+        return Response(
+            error_body("server_error", "An unexpected error occurred."),
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    code = CODE_BY_STATUS.get(response.status_code, "error")
+    if response.status_code == status.HTTP_400_BAD_REQUEST:
+        message, details = "Request validation failed.", response.data
+    else:
+        detail = response.data.get("detail") if isinstance(response.data, dict) else None
+        message, details = str(detail or "Request failed."), None
+
+    response.data = error_body(code, message, details)
+    return response
+
+
+def not_found_view(request, exception=None):
+    return JsonResponse(error_body("not_found", "Resource not found."), status=404)
+
+
+def server_error_view(request):
+    return JsonResponse(
+        error_body("server_error", "An unexpected error occurred."), status=500
+    )
