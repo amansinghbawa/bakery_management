@@ -1,0 +1,9 @@
+-r requirements.txt
+
+# Development, test, and security tooling
+time-machine==3.5.1
+coverage==7.16.2
+hypothesis==6.168.5
+ruff==0.17.6
+bandit==1.9.4
+pip-audit==2.10.1

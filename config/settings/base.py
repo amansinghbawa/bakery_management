@@ -108,11 +108,11 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "common.exceptions.api_exception_handler",
     "DEFAULT_THROTTLE_CLASSES": ("common.throttles.SafeUserThrottle",),
     "DEFAULT_THROTTLE_RATES": {
-        "user": "300/min",
-        "login": "5/min",
-        "register": "5/hour",
-        "orders": "30/min",
-        "email_resend": "3/hour",
+        "user": env("THROTTLE_USER", default="300/min"),
+        "login": env("THROTTLE_LOGIN", default="5/min"),
+        "register": env("THROTTLE_REGISTER", default="5/hour"),
+        "orders": env("THROTTLE_ORDERS", default="30/min"),
+        "email_resend": env("THROTTLE_EMAIL_RESEND", default="3/hour"),
     },
 }
 
