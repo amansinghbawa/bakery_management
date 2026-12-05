@@ -1,0 +1,415 @@
+# Bakery Management Application: Implementation Plan
+
+This plan covers the backend-only Bakery Management Application described in the assignment document. It records the approach, the design decisions (including the ones where the brief is open to interpretation), the security and scalability measures, and the order of work. The assignment asks for this file at the repository root as `plan.md`.
+
+## 1. Scope
+
+**Admin**
+- Add ingredients (e.g. milk, eggs).
+- Create bakery items (cakes, cupcakes, muffins) from ingredients in the catalog, with a percentage for each ingredient.
+- View item details: ingredient percentages, cost price, selling price.
+- Manage inventory.
+- Configure the Django Admin for master data and configuration.
+
+**Customer**
+- Register and log in.
+- List available products.
+- Place an order and receive a bill.
+- View their own order history only.
+
+**Must-haves**
+- Token authentication (JWT) with role-based permissions. Customers cannot reach admin APIs.
+- Django Admin configuration.
+- Docker setup.
+- One additional feature. This plan implements **discount rules**. Best-selling product is noted as a fallback.
+- Automated tests: unit, inventory, and API.
+- README, Postman collection, `plan.md`, and `ai-artifacts/`.
+
+**Non-functional goals (added in this revision)**
+- *Security:* default-deny access, server-side price and role control, throttling, idempotent order placement, hardened settings and container, dependency and static scanning, and an audit trail for stock changes.
+- *Scalability:* stateless API, indexed queries, paginated lists, an append-only stock ledger, query-count control, and a documented path to caching, read replicas, and background jobs.
+
+## 2. Technology Choices
+
+| Concern | Choice | Reason |
+|---|---|---|
+| Framework | Django 5.x + Django REST Framework | Preferred by the brief; Django Admin comes built in. |
+| Auth | `djangorestframework-simplejwt` with rotation and blacklist | Standard JWT, with short-lived access tokens and rotating refresh tokens. |
+| Database | SQLite for local development, PostgreSQL in Docker | Both are allowed. Postgres gives proper row locking and is the production target. |
+| Server | gunicorn behind the Docker container | Production-style process model with configurable workers. |
+| Static analysis and deps | `bandit`, `pip-audit` | Catches common Python security issues and vulnerable dependencies. |
+| Tests | Django's test runner (`manage.py test`) | No extra dependency; the brief accepts it. |
+| Config | `django-environ` or plain `os.environ` with a `.env.example` | Keeps secrets out of the repo. |
+| API docs | Postman collection (exported JSON) plus README examples | Brief prefers Postman. |
+
+## 3. Domain Model
+
+```
+User (AbstractUser)
+  role: ADMIN | CUSTOMER          (role is never accepted from public registration)
+
+Ingredient
+  name (unique), unit (g, ml, piece), cost_per_unit (Decimal), stock_quantity (Decimal >= 0),
+  is_active
+
+BakeryItem (product)
+  name (unique), category (cake | cupcake | muffin | other), description,
+  batch_size (Decimal, in the ingredient base unit), units_per_batch (int > 0),
+  selling_price (Decimal >= 0), stock_quantity (int >= 0, finished goods),
+  is_active (soft delete; hard delete is blocked once the item has orders)
+
+RecipeLine
+  bakery_item (FK), ingredient (FK), percentage (Decimal 0.01-100)
+  UNIQUE(bakery_item, ingredient)
+
+InventoryMovement   (append-only ledger)
+  target_type (ITEM | INGREDIENT), bakery_item (nullable FK), ingredient (nullable FK),
+  delta (Decimal, non-zero), reason (RESTOCK | ADJUSTMENT | ORDER | CANCEL_REVERSAL),
+  order (nullable FK), actor (FK User, nullable for system), created_at (UTC)
+  CHECK: exactly one of bakery_item / ingredient is set
+
+DiscountRule
+  name, is_active, discount_type (PERCENT | FIXED), value (Decimal),
+  applies_to (ALL | CATEGORY | ITEM), category (nullable), bakery_item (nullable FK),
+  min_quantity (int, default 1), min_order_total (Decimal, default 0),
+  valid_from, valid_until (nullable), priority (int)
+
+Order
+  customer (FK User), created_at (UTC), status (PLACED | CANCELLED),
+  idempotency_key (nullable, UNIQUE per customer),
+  subtotal, discount_total, grand_total (Decimal)
+
+OrderLine
+  order (FK), bakery_item (FK, PROTECT), quantity (int, 1-100),
+  unit_price (snapshot), line_discount (snapshot), line_total
+
+Bill: a read-only view of an Order (no separate table). It is rendered from the stored snapshots.
+```
+
+**Constraints**
+- Recipe percentages for each item must sum to exactly `100.00`. The check runs in the serializer and in `Model.clean()`, and the API returns a validation error otherwise.
+- Each recipe has at least one line; percentages are greater than zero; ingredient lines are unique per item.
+- `quantity` is between 1 and 100 per line, and an order has at most 50 lines. These caps are configurable.
+- `stock_quantity >= 0` is enforced by a database `CheckConstraint` on every stock column.
+- Price and discount values are stored as `Decimal` with fixed precision, never `float`.
+- Order lines store price snapshots so that later price or discount changes do not alter historical bills.
+- `OrderLine.bakery_item` uses `on_delete=PROTECT`, so a product with order history cannot be deleted. It can only be deactivated.
+
+**Indexes**
+- `Order(customer_id, created_at)`: order history for a customer, newest first.
+- `Order(customer_id, idempotency_key)` unique where the key is not null.
+- `OrderLine(order_id)` and `OrderLine(bakery_item_id)`: bill rendering and future best-seller aggregation.
+- `BakeryItem(is_active, category)`: product listing.
+- `DiscountRule(is_active, valid_from, valid_until)`: active rule lookup.
+- `InventoryMovement(bakery_item_id, created_at)` and `InventoryMovement(ingredient_id, created_at)`: stock history.
+
+**Cost price (derived, not stored)**
+
+For a batch of `batch_size` base units, the batch cost is the sum over recipe lines of `ingredient.cost_per_unit × (percentage / 100) × batch_size`. The cost price per item is the batch cost divided by `units_per_batch`. This follows directly from the percentage-based recipe in the brief.
+
+## 4. Key Design Decisions
+
+1. **What an order deducts from inventory.** The brief is ambiguous: it says "manage inventory" and "a successful order deducts the correct quantities". I plan to deduct **finished bakery item stock** on each order, since customers buy items, not raw milk. Ingredient stock is tracked separately, and admins restock it. Recipe percentages do not give absolute quantities by themselves, so the batch definition in section 3 is what makes ingredient-based deduction possible later. If the reviewer expects ingredient deduction, the same service can be extended: each order would deduct `batch_size × pct / 100 ÷ units_per_batch` per unit from each ingredient. This is listed as an open question in section 13.
+2. **Stock safety.** Order placement runs in `transaction.atomic()` and locks the affected `BakeryItem` rows with `select_for_update()`, ordered by primary key to avoid deadlocks. If any line has insufficient stock, the whole order is rejected and nothing changes.
+3. **Stock ledger.** Every stock change writes an `InventoryMovement` row in the same transaction as the counter update. The counter (`stock_quantity`) stays as the fast read path. The ledger is the audit trail and the source for reports. A test asserts that the counter always equals the sum of its ledger deltas.
+4. **Discount engine.** Discount rules are evaluated per order line first (item and category matching, `min_quantity`, validity dates). Within each line, the highest-priority matching rule applies, and stacking is off by default. `min_order_total` is a **threshold, not a discount**: a rule with a minimum order total only applies to lines when the order's pre-discount subtotal reaches that threshold. The rule logic lives in a pure Python module (`discounts.py`), which makes it easy to unit test without the database.
+5. **Authorization.** The default DRF permission is `IsAuthenticated` (default-deny). A custom permission `IsAdminRole` checks `user.role == ADMIN` for admin endpoints. Customer endpoints scope querysets to `request.user`. For another customer's order, the API returns **404**, not 403, so it does not reveal that the order exists.
+6. **Error format.** A custom DRF exception handler returns one shape for every error:
+   ```json
+   {"error": {"code": "insufficient_stock", "message": "...", "details": {...}}}
+   ```
+   Status codes: 400 validation, 401 unauthenticated, 403 wrong role, 404 not found or not owned, 409 stock conflict or idempotency conflict, 429 throttled. Stack traces are never returned.
+7. **Money.** `Decimal` everywhere. Rounding to 2 decimal places happens once per line, with `ROUND_HALF_UP`. The server computes every price; the client never sends a price.
+8. **Admin panel.** Ingredients, bakery items with inline recipe lines, discount rules, inventory movements (read-only), orders (read-only), and users. Recipe validation is also enforced in the admin form. Access requires `is_staff` **and** `role == ADMIN`; customers who try to log in to the Django Admin are refused.
+9. **Idempotent order placement.** `POST /orders/` accepts an `Idempotency-Key` header. Replaying the same key from the same customer returns the original order (200) without deducting stock again. Reusing a key with a different payload returns 409.
+
+## 5. Security Measures
+
+These are built into the milestones in section 10, not added later.
+
+**Authentication and sessions**
+- Access tokens expire after 15 minutes. Refresh tokens expire after 7 days.
+- `ROTATE_REFRESH_TOKENS = True` and `BLACKLIST_AFTER_ROTATION = True`, so a stolen refresh token stops working after one use.
+- Logout blacklists the refresh token.
+- Passwords use Django's validators, with a minimum length of 12.
+- Login and registration are throttled per IP (see below). Login errors use one generic message and do not reveal whether an email or username exists.
+
+**Authorization**
+- Default-deny: `DEFAULT_PERMISSION_CLASSES = [IsAuthenticated]`. Public endpoints opt in explicitly.
+- Role is set only by admins. The registration serializer ignores or rejects any `role` field, and `PATCH` on users cannot change role through the API.
+- Object-level checks on every customer resource, and querysets are filtered by owner so that a guessed ID returns 404.
+
+**Input handling**
+- Serializers use explicit `fields` lists. Unknown fields are rejected, not silently accepted.
+- String length limits on every text field. Quantity, line count, and price caps as listed in section 3.
+- All SQL goes through the ORM. No raw queries built from input.
+
+**Abuse prevention**
+- DRF throttling: `anon` for login and registration (for example 5 per minute per IP), `user` for order placement (for example 30 per minute per user), and a general rate for the rest of the API. Throttled requests return 429 with `Retry-After`.
+
+**Settings and deployment**
+- `DEBUG = False` in production. `SECRET_KEY`, database credentials, and `ALLOWED_HOSTS` come from environment variables. No secrets in the repo or the image.
+- `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS, `SECURE_CONTENT_TYPE_NOSNIFF`, and `X_FRAME_OPTIONS = "DENY"` are set in the production settings.
+- CSRF protection is not needed for the token-based API. It stays enabled for the Django Admin.
+- The Django Admin URL is configurable through an environment variable, so it does not sit at the default `/admin/` path in production.
+- Optional: second-factor login for admins with `django-otp`. Listed as an extension.
+
+**Container hardening**
+- Multi-stage Dockerfile with a slim base image and pinned versions.
+- The application runs as a non-root user.
+- `.dockerignore` excludes `.env`, `.git`, `.idea`, and the assignment document.
+- A `HEALTHCHECK` calls `/healthz/`.
+
+**Auditing and logging**
+- Every stock change, price change, and recipe change records the actor and time. Stock changes go through the `InventoryMovement` ledger. Price and recipe changes are logged through `django-simple-history` (or an equivalent audit model).
+- Logs never contain passwords, tokens, or full request bodies.
+
+**Supply chain**
+- `pip-audit` and `bandit` run in CI and locally, as documented in the README.
+- `requirements.txt` pins exact versions.
+
+## 6. Scalability Measures
+
+**Built now (small cost, real benefit)**
+- **Stateless API.** No server-side session state. JWT means any number of gunicorn workers or containers can serve any request behind a load balancer.
+- **Pagination.** Every list endpoint (`/products/`, `/orders/`, admin lists, inventory movements) uses page-number pagination with a default page size of 20 and a maximum of 100.
+- **Indexes.** As listed in section 3, matched to the access patterns of order history, product listing, discount lookup, and stock history.
+- **Query control.** `select_related` and `prefetch_related` are used for recipe lines, order lines, and bakery items. Tests use `assertNumQueries` on the bill and order-history endpoints, so an N+1 regression fails the build.
+- **Short transactions.** Only the stock check, the counter update, and the ledger write happen inside the lock. Pricing and discount calculation are done from data loaded before the lock where that is safe, and bills are not generated in the transaction.
+- **Connection reuse.** `CONN_MAX_AGE` is set, so connections to Postgres are reused across requests.
+- **Health endpoint.** `/healthz/` checks database connectivity for load balancers and container orchestrators.
+- **Gunicorn workers** are set from an environment variable, with a documented formula (2 × CPU + 1).
+- **UTC storage.** All timestamps are stored in UTC and converted at the presentation layer.
+
+**Designed, documented, and not built (roadmap)**
+- **Caching.** Product listing and product detail can be cached in Redis, with invalidation on admin update. This is the first thing to add when product reads dominate.
+- **Read replicas.** Order history and reports can be routed to a replica. The ORM database router makes this a configuration change.
+- **Connection pooling.** PgBouncer in front of Postgres once the number of containers grows.
+- **Background work.** Best-seller aggregation, report generation, and email receipts would move to a queue (Celery or RQ). The synchronous order path stays fast because it does not wait on them.
+- **Aggregate tables.** Daily sales totals per item, refreshed by a scheduled job, instead of summing order lines on every report request.
+- **Horizontal scaling and observability.** A Kubernetes deployment with a horizontal pod autoscaler, plus error tracking (Sentry) and metrics (Prometheus).
+- **Multi-branch or multi-tenant stock.** The ledger and stock fields would gain a location key. This is not needed for the brief.
+
+## 7. API Design
+
+Base path: `/api/v1/`
+
+**Auth (public, throttled)**
+- `POST /auth/register/`: customer registration. Ignores any submitted `role`.
+- `POST /auth/token/`: obtain access and refresh tokens.
+- `POST /auth/token/refresh/`: rotates the refresh token.
+- `POST /auth/token/blacklist/`: logout.
+
+**Health (public)**
+- `GET /healthz/`
+
+**Admin (role = ADMIN)**
+- `GET, POST /admin/ingredients/`
+- `GET, PATCH /admin/ingredients/{id}/`
+- `GET, POST /admin/bakery-items/`: create with nested recipe lines.
+- `GET, PATCH /admin/bakery-items/{id}/`: detail includes percentages, cost price, selling price, and margin.
+- `PUT /admin/bakery-items/{id}/recipe/`: replace recipe lines (validates 100%).
+- `GET, POST /admin/discount-rules/`, plus `PATCH` and `DELETE` on `{id}`.
+- `POST /admin/bakery-items/{id}/stock/`: adjust finished stock (`{"delta": 10, "reason": "RESTOCK"}`). Writes a ledger row.
+- `POST /admin/ingredients/{id}/stock/`: adjust ingredient stock. Writes a ledger row.
+- `GET /admin/inventory/`: summary of all item and ingredient stock, with low-stock flags.
+- `GET /admin/inventory/movements/`: paginated ledger, filterable by item, ingredient, and date.
+- `GET /admin/reports/best-sellers/`: optional, if the best-seller feature is added later.
+
+**Customer (role = CUSTOMER)**
+- `GET /products/`: active items with selling price and stock availability. No cost or ingredient data.
+- `GET /products/{id}/`
+- `POST /orders/`: headers `Idempotency-Key` (recommended). Body `{"items": [{"bakery_item": 1, "quantity": 3}]}`. Returns the order and bill (201). A replay returns 200 with the original order.
+- `GET /orders/`: own orders only, paginated, newest first.
+- `GET /orders/{id}/`: own orders only, otherwise 404.
+- `GET /orders/{id}/bill/`: bill view.
+
+Customers must not see cost price or ingredient data. Tests assert that the customer product serializer omits those fields.
+
+**Bill response example**
+```json
+{
+  "order_id": 12,
+  "customer": "aman",
+  "lines": [
+    {"item": "Chocolate Cupcake", "quantity": 6, "unit_price": "45.00",
+     "discount": "9.00", "line_total": "261.00"}
+  ],
+  "subtotal": "270.00",
+  "discount_total": "9.00",
+  "grand_total": "261.00",
+  "created_at": "2026-12-05T10:00:00Z"
+}
+```
+
+## 8. Project Structure
+
+```
+bakery/
+├── README.md
+├── plan.md
+├── Dockerfile
+├── docker-compose.yml
+├── .dockerignore
+├── .env.example
+├── .gitignore
+├── requirements.txt
+├── manage.py
+├── config/                  # settings split: base.py, dev.py, prod.py; urls.py; wsgi.py
+├── common/                  # exception handler, pagination, throttles, Decimal helpers, healthz
+├── accounts/                # custom User, role, register, permissions
+├── catalog/                 # Ingredient, BakeryItem, RecipeLine, cost calculation
+├── inventory/               # InventoryMovement ledger, stock services, inventory endpoints
+├── discounts/               # DiscountRule model, discounts.py engine
+├── orders/                  # Order, OrderLine, placement service, idempotency, bill serializer
+├── ai-artifacts/            # prompts log and AI design notes
+├── postman/bakery.postman_collection.json
+└── tests/                   # or per-app tests/ modules
+```
+
+**Responsibility rules**
+- Views handle HTTP only.
+- Services (`orders/services.py`, `inventory/services.py`) hold business logic and transactions.
+- Serializers validate input shape. Model `clean()` enforces invariants such as the 100% recipe sum.
+- Nothing outside `inventory/services.py` changes a `stock_quantity` column.
+
+## 9. Testing Plan
+
+Run with `python manage.py test` locally and `docker compose run --rm web python manage.py test` in Docker.
+
+**Unit tests**
+- Recipe percentage validation: sums of 99.99, 100, and 100.01 are handled correctly; zero, negative, and duplicate ingredients are rejected; an empty recipe is rejected.
+- Cost price and selling price calculation from recipe percentages and batch size.
+- Bill totals with multiple products and quantities, including rounding.
+- Discount engine: percent versus fixed, category versus item targeting, `min_quantity` and `min_order_total` thresholds, expired and inactive rules, priority selection, and no stacking within a line.
+
+**Inventory tests**
+- A successful order deducts exactly the ordered quantities.
+- An order rejected for insufficient stock (including a multi-line order where only the last line fails) leaves every stock value and every ledger table unchanged.
+- Admin stock adjustments cannot push stock below zero.
+- The `stock_quantity` counter equals the sum of its ledger deltas after a sequence of restocks, orders, and adjustments.
+
+**API tests: access control**
+- Unauthenticated requests get 401 on protected endpoints.
+- Customers get 403 on every `/admin/` endpoint.
+- Customers get 404 on another customer's order and bill.
+- Customer product responses omit cost fields.
+- Registration with `"role": "ADMIN"` creates a customer. Role cannot be changed through the user API.
+- A customer account cannot log in to the Django Admin, and a staff user without the ADMIN role cannot either.
+
+**API tests: authentication**
+- Registration, login, and token refresh work.
+- A rotated refresh token cannot be reused. A blacklisted refresh token is rejected.
+- An expired or malformed access token gets 401.
+- Login with a wrong password returns the same generic error as an unknown username.
+
+**API tests: input and abuse**
+- Unknown fields in a request body are rejected with 400.
+- A client-supplied price is ignored; the bill uses the server price.
+- Quantity above the cap, zero, and negative quantities are rejected.
+- Exceeding the throttle limit returns 429 with `Retry-After`.
+
+**API tests: idempotency**
+- Replaying an order with the same `Idempotency-Key` returns the original order and deducts stock only once.
+- Reusing a key with a different payload returns 409.
+
+**API tests: data and queries**
+- Pagination returns the expected page size and respects the maximum.
+- Bill and order-history endpoints stay within a fixed query count (`assertNumQueries`).
+- A product with order history cannot be hard-deleted.
+
+**Concurrency test (stretch)**
+- Two threads ordering the last unit: exactly one succeeds. This runs only on PostgreSQL and is marked to skip on SQLite.
+
+## 10. Milestones and Commit Plan
+
+Branch model: `main` for stable work, feature branches named `feature/<topic>`, merged with `--no-ff`. Commits are small and use imperative messages such as `Add recipe percentage validation`.
+
+| # | Branch | Work | Output |
+|---|---|---|---|
+| 1 | `chore/bootstrap` | Django project, DRF, settings split, `.gitignore`, `.env.example`, `requirements.txt`, first commit | Runnable empty project |
+| 2 | `feature/accounts` | Custom User with role, register (role ignored), JWT with rotation and blacklist, password validators, throttles, `IsAdminRole`, default-deny, auth tests | Auth working and hardened |
+| 3 | `feature/catalog` | Ingredient and BakeryItem models, RecipeLine, validation, cost calculation, admin APIs, soft delete with PROTECT | Recipes validated at 100% |
+| 4 | `feature/inventory` | Stock fields and constraints, `InventoryMovement` ledger, adjustment service, inventory summary and movement endpoints | Auditable stock management |
+| 5 | `feature/discounts` | DiscountRule model, pure engine, admin CRUD, unit tests | Discount rules |
+| 6 | `feature/orders` | Order placement with locking, idempotency key, bill endpoint, paginated history with ownership scoping, indexes | Customer ordering |
+| 7 | `feature/django-admin` | `ModelAdmin` configuration, inline recipes, read-only orders and movements, staff and role check, configurable admin URL | Admin panel |
+| 8 | `feature/pagination-and-healthz` | Pagination defaults, `/healthz/`, `select_related` and `assertNumQueries` tests | Scalable reads |
+| 9 | `test/suite-hardening` | Fill gaps across unit, inventory, API, security, and idempotency tests; coverage check | Full test suite |
+| 10 | `chore/docker` | Multi-stage Dockerfile, non-root user, `.dockerignore`, `HEALTHCHECK`, compose with Postgres, entrypoint runs migrations, production settings | Hardened container |
+| 11 | `chore/security-scan` | `bandit` and `pip-audit` configuration, pinned requirements, audit history for prices and recipes | Scans documented and passing |
+| 12 | `docs/readme-postman` | README with setup, API examples, test and scan commands; Postman collection; `ai-artifacts/` | Documentation |
+| 13 | `docs/plan` | Final `plan.md` updated to match what was built, including the roadmap section | Plan matches code |
+
+Each milestone ends with the test suite passing before it merges.
+
+## 11. Requirement Traceability
+
+This table checks each item in the assignment against the plan.
+
+| Assignment requirement | Where it is covered |
+|---|---|
+| Admin adds ingredients such as milk and eggs | Section 7 admin ingredients; milestone 3 |
+| Admin creates bakery items from catalog ingredients | Sections 3, 7; milestone 3 |
+| Admin views percentages, cost price, selling price | Sections 3 (cost derivation), 7; milestone 3 |
+| Admin manages inventory | Sections 4.3, 7 inventory endpoints; milestone 4 |
+| Customer registers and logs in | Section 7 auth; milestone 2 |
+| Customer lists products | Section 7 `/products/`; milestone 6 |
+| Customer places order and receives bill | Sections 4.2, 7; milestone 6 |
+| Customer views own order history | Sections 4.5, 7 (ownership scoping); milestone 6 |
+| Token-based auth with role-based permissions | Sections 4.5, 5; milestone 2 |
+| Customers cannot access admin APIs | Sections 4.5, 9 (access control tests) |
+| Django Admin configured for master data | Section 4.8; milestone 7 |
+| Docker setup | Sections 2, 5 (container hardening); milestone 10 |
+| One additional feature (discount rules) | Section 4.4; milestone 5 |
+| Unit tests: recipe percentages, multi-product bills, feature logic | Section 9 unit tests |
+| Inventory tests: deduction and rejected order | Section 9 inventory tests |
+| API tests: customers blocked from admin, no cross-customer history | Section 9 access control tests |
+| Schema design (models, relationships, constraints) | Section 3 |
+| API structure, formats, error handling | Sections 4.6, 7 |
+| Code organization | Section 8 |
+| README, Postman collection | Milestone 12 |
+| Git usage: clear messages, branches, incremental commits | Section 10 |
+| `plan.md` | This file |
+| `ai-artifacts/` with prompts and design notes | Section 8; milestone 12 |
+| Be able to explain every part | Section 14 |
+
+**Corrections made in this revision**
+- Section 4.4 previously described `min_order_total` as a discount step, which had no matching model fields. It is now a threshold condition.
+- The Django Admin was not restricted to admin users, and registration could have accepted a role. Both are now covered in sections 4.8 and 5.
+- Pagination, throttling, idempotency, the stock ledger, and indexes were missing and are now in sections 3, 5, 6, and 9.
+
+## 12. Roadmap (documented, not built)
+
+- Redis caching for product reads.
+- Read replicas for order history and reports.
+- PgBouncer for connection pooling.
+- Celery or RQ for best-seller aggregation, reports, and receipt emails.
+- Daily aggregate tables for sales reporting.
+- Admin two-factor authentication (`django-otp`).
+- Sentry for error tracking, Prometheus for metrics.
+- Kubernetes with horizontal autoscaling.
+- Multi-location stock.
+
+## 13. Open Questions and Assumptions
+
+1. **Inventory semantics.** Assumed: orders deduct finished item stock, and ingredients are restocked by admins. Confirm with the assignment author if ingredient-level deduction is expected.
+2. **Currency and tax.** Not specified in the brief. Assumed: a single currency stored as `Decimal`, no tax; the bill shows subtotal, discounts, and grand total. A tax rate can be added later as a single field. Confirm the currency if the bill should show one.
+3. **Cancellations.** Not in scope. The `status` field and `CANCEL_REVERSAL` ledger reason allow adding them without changing the core flow.
+4. **Customer creation.** Assumed: customers self-register. Admins are created through `createsuperuser` or the Django Admin by a superuser, with the ADMIN role.
+5. **Existing `main.py`.** The folder contains a PyCharm template `main.py` and an `.idea/` directory. The plan assumes `main.py` is removed once the Django project is scaffolded. This is not done automatically.
+6. **Discount stacking.** Assumed: one discount per line, highest priority wins. Stacking is a possible extension.
+7. **Throttle and cap values.** The numbers in sections 5 and 3 are reasonable defaults and are configurable through settings.
+
+## 14. Definition of Done
+
+- All must-haves in section 1 are implemented and demonstrable.
+- Every security measure in section 5 that is marked for the current milestones is in place and tested.
+- `docker compose up` starts the app and the database, and `/healthz/` responds.
+- `python manage.py test` and the Docker test command both pass.
+- `bandit` and `pip-audit` run clean, or any accepted findings are documented in the README.
+- README covers setup, environment variables, API examples, test commands, and scan commands.
+- Postman collection covers admin, customer, and auth flows, and the error cases.
+- Git history shows incremental commits on named branches.
+- `ai-artifacts/` contains the prompts used and design notes.
+- The author can explain every module during the follow-up discussion. The sections above are the explanation to rehearse.
