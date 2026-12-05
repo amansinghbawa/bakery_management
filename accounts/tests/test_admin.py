@@ -102,6 +102,18 @@ class AdminLoginLockoutTests(TestCase):
         )
         self.assertEqual(response.status_code, 401)
 
+    def test_correct_password_from_customer_is_not_a_failure(self):  # T6-14
+        customer = User.objects.create_user(
+            username="cust2",
+            email="cust2@example.com",
+            password=PASSWORD,
+        )
+        for _ in range(5):
+            self.client.post("/admin/login/", {"username": "cust2", "password": PASSWORD})
+        customer.refresh_from_db()
+        self.assertEqual(customer.failed_login_count, 0)
+        self.assertIsNone(customer.locked_until)
+
 
 class ProdAdminPathTests(TestCase):
     def test_prod_admin_path_is_not_the_default(self):  # T6-12
