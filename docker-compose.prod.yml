@@ -1,0 +1,9 @@
+# Production overrides. Use with: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+services:
+  web:
+    build:
+      args:
+        INSTALL_DEV: "false"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      DJANGO_DEBUG: "0"
