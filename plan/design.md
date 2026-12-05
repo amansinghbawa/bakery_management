@@ -58,7 +58,8 @@ bakery/
 ├── common/
 │   ├── exceptions.py        # custom DRF exception handler and error codes
 │   ├── pagination.py        # StandardPagination (page size 20, max 100)
-│   ├── throttles.py         # named throttle scopes
+│   ├── middleware.py        # IPRateLimitMiddleware (per-IP limit, runs before auth)
+│   ├── throttles.py         # DRF throttles: login, register, user, orders (Redis + local fallback)
 │   ├── decimals.py          # quantize helpers, ROUND_HALF_UP
 │   ├── health.py            # /healthz/ view
 │   └── models.py            # TimeStampedModel (created_at UTC, updated_at)
@@ -353,7 +354,7 @@ CACHES = {
 
 **Client IP.** The client IP is the socket address, `REMOTE_ADDR`. `X-Forwarded-For` is set by the client, so it is not trusted; a spoofed header still counts against the real peer.
 
-**Per-IP limits.** `ip` runs on every request before authentication, so invalid-token floods are limited too. It stops one source from spreading requests across many accounts, which per-account limits cannot catch. `login` and `register` are tighter per-IP limits for credential stuffing and sign-up abuse.
+**Per-IP limits.** `ip` is a middleware (`common/middleware.py`) that runs on every request before authentication, so invalid-token floods are limited too. It stops one source from spreading requests across many accounts, which per-account limits cannot catch. `login` and `register` are tighter per-IP limits for credential stuffing and sign-up abuse.
 
 **NAT trade-off.** Offices and mobile carriers share one IP address. `ip` is set high for this reason. `login` is the limit most likely to affect shared addresses. Account lockout (5.3) covers the opposite pattern: many attempts against one account from many IPs.
 
@@ -395,7 +396,6 @@ class SafeUserThrottle(SafeThrottleMixin, UserRateThrottle):
     scope = "user"
 
 
-# Added to the default classes on the login and registration views.
 class LoginThrottle(SafeIPThrottle):
     scope = "login"
 
@@ -516,9 +516,12 @@ Permissions are codes, and roles map to sets of codes. Views declare the codes e
 
 ```python
 # accounts/permissions.py
-from enum import StrEnum
+from enum import Enum  # Python 3.10: no StrEnum
 
-class Code(StrEnum):
+from rest_framework.permissions import BasePermission
+
+
+class Code(str, Enum):
     PRODUCTS_VIEW_ACTIVE = "products.view_active"
     CATALOG_MANAGE = "catalog.manage"
     INVENTORY_VIEW = "inventory.view"
