@@ -1,0 +1,306 @@
+# Test report: task-05-orders
+branch: feature/orders
+commit: 69cf8a9 (code under test)
+date:   2026-12-05T15:35:21Z
+python: Python 3.10.12
+
+## python manage.py test --settings=config.settings.test -v 2
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+Found 140 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: messages, rest_framework, rest_framework_simplejwt, staticfiles
+  Apply all migrations: accounts, admin, auth, catalog, contenttypes, discounts, inventory, orders, sessions, token_blacklist
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying accounts.0001_initial... OK
+  Applying accounts.0002_user_auth_fields... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying catalog.0001_initial... OK
+  Applying discounts.0001_initial... OK
+  Applying orders.0001_initial... OK
+  Applying inventory.0001_initial... OK
+  Applying inventory.0002_inventorymovement_order... OK
+  Applying sessions.0001_initial... OK
+  Applying token_blacklist.0001_initial... OK
+  Applying token_blacklist.0002_outstandingtoken_jti_hex... OK
+  Applying token_blacklist.0003_auto_20171017_2007... OK
+  Applying token_blacklist.0004_auto_20171017_2013... OK
+  Applying token_blacklist.0005_remove_outstandingtoken_jti... OK
+  Applying token_blacklist.0006_auto_20171017_2113... OK
+  Applying token_blacklist.0007_auto_20171017_2214... OK
+  Applying token_blacklist.0008_migrate_to_bigautofield... OK
+  Applying token_blacklist.0010_fix_migrate_to_bigautofield... OK
+  Applying token_blacklist.0011_linearizes_history... OK
+  Applying token_blacklist.0012_alter_outstandingtoken_user... OK
+  Applying token_blacklist.0013_alter_blacklistedtoken_options_and_more...test_correct_password_returns_tokens (accounts.tests.test_auth.LoginAndLockoutTests) ... /sessions/rcw-012j65ab1tet6yo78nn8idvq/.venvs/bakery/lib/python3.10/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /sessions/rcw-012j65ab1tet6yo78nn8idvq/wt-orders/staticfiles/
+  mw_instance = middleware(adapted_handler)
+/sessions/rcw-012j65ab1tet6yo78nn8idvq/.venvs/bakery/lib/python3.10/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 31 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+  return self._jws.encode(
+ok
+test_expired_access_token_is_rejected (accounts.tests.test_auth.LoginAndLockoutTests) ... /sessions/rcw-012j65ab1tet6yo78nn8idvq/.venvs/bakery/lib/python3.10/site-packages/jwt/api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 31 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+  decoded = self.decode_complete(
+2026-12-05 15:51:21,985 WARNING django.request Unauthorized: /api/v1/auth/me/
+ok
+test_five_failures_from_five_ips_lock_the_account (accounts.tests.test_auth.LoginAndLockoutTests) ... 2026-12-05 15:35:21,988 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:21,990 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:21,991 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:21,992 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,014 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,015 WARNING django.request Unauthorized: /api/v1/auth/token/
+ok
+test_lock_expires_after_fifteen_minutes (accounts.tests.test_auth.LoginAndLockoutTests) ... 2026-12-05 15:35:22,017 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,019 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,020 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,021 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,023 WARNING django.request Unauthorized: /api/v1/auth/token/
+ok
+test_refresh_after_logout_fails (accounts.tests.test_auth.LoginAndLockoutTests) ... 2026-12-05 15:35:22,029 WARNING django.request Unauthorized: /api/v1/auth/token/refresh/
+ok
+test_refresh_token_cannot_be_reused_after_rotation (accounts.tests.test_auth.LoginAndLockoutTests) ... 2026-12-05 15:35:22,034 WARNING django.request Unauthorized: /api/v1/auth/token/refresh/
+ok
+test_success_resets_the_failure_counter (accounts.tests.test_auth.LoginAndLockoutTests) ... 2026-12-05 15:35:22,036 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,037 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,038 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,040 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,042 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,043 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,045 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,046 WARNING django.request Unauthorized: /api/v1/auth/token/
+ok
+test_unknown_user_and_wrong_password_look_the_same (accounts.tests.test_auth.LoginAndLockoutTests) ... 2026-12-05 15:35:22,048 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,049 WARNING django.request Unauthorized: /api/v1/auth/token/
+ok
+test_lock_still_applies_when_notice_email_fails (accounts.tests.test_auth.MailOutageTests) ... 2026-12-05 15:35:22,052 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,053 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,054 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,055 WARNING django.request Unauthorized: /api/v1/auth/token/
+2026-12-05 15:35:22,057 WARNING django.request Unauthorized: /api/v1/auth/token/
+ok
+test_register_returns_201_when_verification_email_fails (accounts.tests.test_auth.MailOutageTests) ... ok
+test_patch_cannot_change_role_or_verification (accounts.tests.test_auth.MeAndPermissionTests) ... ok
+test_unverified_customer_gets_email_not_verified (accounts.tests.test_auth.MeAndPermissionTests) ... 2026-12-05 15:35:22,118 WARNING django.request Forbidden: /api/v1/test/orders/
+ok
+test_common_password_rejected (accounts.tests.test_auth.RegistrationTests) ... 2026-12-05 15:35:22,119 WARNING django.request Bad Request: /api/v1/auth/register/
+ok
+test_eleven_character_password_rejected (accounts.tests.test_auth.RegistrationTests) ... 2026-12-05 15:35:22,120 WARNING django.request Bad Request: /api/v1/auth/register/
+ok
+test_existing_and_new_email_get_same_response (accounts.tests.test_auth.RegistrationTests) ... ok
+test_role_in_body_is_ignored (accounts.tests.test_auth.RegistrationTests) ... ok
+test_expired_token_rejected (accounts.tests.test_auth.VerificationTests) ... 2026-12-05 15:35:22,127 WARNING django.request Bad Request: /api/v1/auth/verify-email/
+ok
+test_fourth_resend_in_an_hour_is_throttled (accounts.tests.test_auth.VerificationTests) ... 2026-12-05 15:35:22,132 WARNING django.request Too Many Requests: /api/v1/auth/verify-email/resend/
+ok
+test_resend_emails_only_unverified_accounts (accounts.tests.test_auth.VerificationTests) ... ok
+test_same_token_twice_is_fine (accounts.tests.test_auth.VerificationTests) ... ok
+test_tampered_token_rejected (accounts.tests.test_auth.VerificationTests) ... 2026-12-05 15:35:22,141 WARNING django.request Bad Request: /api/v1/auth/verify-email/
+ok
+test_valid_token_verifies_account (accounts.tests.test_auth.VerificationTests) ... ok
+test_redis_error_allows_request_and_logs_scope (accounts.tests.test_throttles.RedisFailureTests) ... ok
+test_301st_request_from_one_ip_is_throttled (accounts.tests.test_throttles.ThrottleAPITests) ... 2026-01-01 12:00:30,000 WARNING django.request Too Many Requests: /healthz/
+ok
+test_allowlisted_ip_skips_general_limit_but_not_login (accounts.tests.test_throttles.ThrottleAPITests) ... 2026-01-01 12:00:30,000 WARNING django.request Too Many Requests: /api/v1/auth/token/
+ok
+test_sixth_login_from_one_ip_is_throttled (accounts.tests.test_throttles.ThrottleAPITests) ... 2026-01-01 12:00:30,000 WARNING django.request Too Many Requests: /api/v1/auth/token/
+ok
+test_spoofed_forwarded_for_counts_against_real_peer (accounts.tests.test_throttles.ThrottleAPITests) ... 2026-01-01 12:00:30,000 WARNING django.request Too Many Requests: /api/v1/auth/token/
+ok
+test_admin_detail_shows_recipe_cost_and_price (catalog.tests.test_api.CatalogAdminAPITests) ... ok
+test_create_item_with_recipe (catalog.tests.test_api.CatalogAdminAPITests) ... ok
+test_deactivate_item (catalog.tests.test_api.CatalogAdminAPITests) ... ok
+test_detail_query_count_does_not_grow_with_recipe_size (catalog.tests.test_api.CatalogAdminAPITests) ... ok
+test_duplicate_item_name_is_400 (catalog.tests.test_api.CatalogAdminAPITests) ... 2026-12-05 15:35:22,319 WARNING django.request Bad Request: /api/v1/admin/bakery-items/
+ok
+test_failed_recipe_replacement_keeps_old_recipe (catalog.tests.test_api.CatalogAdminAPITests) ... 2026-12-05 15:35:22,322 WARNING django.request Bad Request: /api/v1/admin/bakery-items/1/recipe/
+ok
+test_full_put_on_item_is_not_allowed (catalog.tests.test_api.CatalogAdminAPITests) ... 2026-12-05 15:35:22,324 WARNING django.request Method Not Allowed: /api/v1/admin/bakery-items/1/
+ok
+test_negative_ingredient_cost_is_rejected (catalog.tests.test_api.CatalogAdminAPITests) ... 2026-12-05 15:35:22,326 WARNING django.request Bad Request: /api/v1/admin/ingredients/
+ok
+test_recipe_replacement (catalog.tests.test_api.CatalogAdminAPITests) ... ok
+test_recipe_totalling_99_99_is_rejected (catalog.tests.test_api.CatalogAdminAPITests) ... 2026-12-05 15:35:22,334 WARNING django.request Bad Request: /api/v1/admin/bakery-items/
+ok
+test_stock_is_read_only_through_catalog_api (catalog.tests.test_api.CatalogAdminAPITests) ... ok
+test_unknown_ingredient_is_rejected (catalog.tests.test_api.CatalogAdminAPITests) ... 2026-12-05 15:35:22,340 WARNING django.request Bad Request: /api/v1/admin/bakery-items/
+ok
+test_anonymous_product_list_is_401 (catalog.tests.test_api.ProductPublicAPITests) ... 2026-12-05 15:35:22,343 WARNING django.request Unauthorized: /api/v1/products/
+ok
+test_category_and_search_filters (catalog.tests.test_api.ProductPublicAPITests) ... ok
+test_customer_cannot_use_admin_endpoints (catalog.tests.test_api.ProductPublicAPITests) ... 2026-12-05 15:35:22,349 WARNING django.request Forbidden: /api/v1/admin/bakery-items/
+2026-12-05 15:35:22,349 WARNING django.request Forbidden: /api/v1/admin/ingredients/
+ok
+test_inactive_items_are_hidden (catalog.tests.test_api.ProductPublicAPITests) ... 2026-12-05 15:35:22,352 WARNING django.request Not Found: /api/v1/products/2/
+ok
+test_public_list_has_no_cost_or_ingredient_fields (catalog.tests.test_api.ProductPublicAPITests) ... ok
+test_unverified_customer_gets_email_not_verified (catalog.tests.test_api.ProductPublicAPITests) ... 2026-12-05 15:35:22,355 WARNING django.request Forbidden: /api/v1/products/
+ok
+test_default_page_size_is_20 (common.tests.test_foundation.ApiErrorAndPaginationTests) ... ok
+test_page_size_is_clamped_to_100 (common.tests.test_foundation.ApiErrorAndPaginationTests) ... ok
+test_unhandled_error_returns_generic_500 (common.tests.test_foundation.ApiErrorAndPaginationTests) ... 2026-12-05 15:35:22,358 ERROR common.exceptions Unhandled error
+Traceback (most recent call last):
+  File "/sessions/rcw-012j65ab1tet6yo78nn8idvq/.venvs/bakery/lib/python3.10/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+  File "/sessions/rcw-012j65ab1tet6yo78nn8idvq/.venvs/bakery/lib/python3.10/site-packages/rest_framework/decorators.py", line 50, in handler
+    return func(*args, **kwargs)
+  File "/sessions/rcw-012j65ab1tet6yo78nn8idvq/wt-orders/common/tests/urls_test.py", line 14, in boom
+    raise RuntimeError("secret internal detail")
+RuntimeError: secret internal detail
+2026-12-05 15:35:22,358 ERROR django.request Internal Server Error: /boom/
+ok
+test_healthz_503_when_database_down (common.tests.test_foundation.HealthTests) ... 2026-12-05 15:35:22,359 ERROR django.request Service Unavailable: /healthz/
+ok
+test_healthz_ok_when_database_reachable (common.tests.test_foundation.HealthTests) ... ok
+test_unknown_url_returns_json_error (common.tests.test_foundation.NotFoundTests) ... 2026-12-05 15:35:22,360 WARNING django.request Not Found: /does-not-exist/
+ok
+test_create_update_delete (discounts.tests.test_api.DiscountRuleAPITests) ... ok
+test_customer_cannot_manage_rules (discounts.tests.test_api.DiscountRuleAPITests) ... 2026-12-05 15:35:22,367 WARNING django.request Forbidden: /api/v1/admin/discount-rules/
+ok
+test_invalid_rules_are_rejected (discounts.tests.test_api.DiscountRuleAPITests) ... 2026-12-05 15:35:22,368 WARNING django.request Bad Request: /api/v1/admin/discount-rules/
+2026-12-05 15:35:22,369 WARNING django.request Bad Request: /api/v1/admin/discount-rules/
+2026-12-05 15:35:22,370 WARNING django.request Bad Request: /api/v1/admin/discount-rules/
+2026-12-05 15:35:22,370 WARNING django.request Bad Request: /api/v1/admin/discount-rules/
+2026-12-05 15:35:22,371 WARNING django.request Bad Request: /api/v1/admin/discount-rules/
+ok
+test_patch_cannot_create_an_invalid_window (discounts.tests.test_api.DiscountRuleAPITests) ... 2026-12-05 15:35:22,374 WARNING django.request Bad Request: /api/v1/admin/discount-rules/1/
+ok
+test_adjustment_below_zero_is_409 (inventory.tests.test_api.InventoryAPITests) ... 2026-12-05 15:35:22,376 WARNING django.request Conflict: /api/v1/admin/bakery-items/1/stock/
+ok
+test_customer_cannot_read_ledger (inventory.tests.test_api.InventoryAPITests) ... 2026-12-05 15:35:22,377 WARNING django.request Forbidden: /api/v1/admin/inventory/movements/
+2026-12-05 15:35:22,378 WARNING django.request Forbidden: /api/v1/admin/inventory/
+ok
+test_movements_are_paginated (inventory.tests.test_api.InventoryAPITests) ... ok
+test_movements_filtered_by_business_date (inventory.tests.test_api.InventoryAPITests) ... 2026-12-05 15:35:22,399 WARNING django.request Bad Request: /api/v1/admin/inventory/movements/
+ok
+test_movements_filtered_by_item (inventory.tests.test_api.InventoryAPITests) ... ok
+test_order_reason_is_not_accepted_from_admin (inventory.tests.test_api.InventoryAPITests) ... 2026-12-05 15:35:22,404 WARNING django.request Bad Request: /api/v1/admin/bakery-items/1/stock/
+ok
+test_restock_ingredient (inventory.tests.test_api.InventoryAPITests) ... ok
+test_restock_item_through_api (inventory.tests.test_api.InventoryAPITests) ... ok
+test_service_role_can_view_summary_but_not_ledger (inventory.tests.test_api.InventoryAPITests) ... 2026-12-05 15:35:22,411 WARNING django.request Forbidden: /api/v1/admin/inventory/movements/
+ok
+test_summary_flags_items_at_threshold (inventory.tests.test_api.InventoryAPITests) ... ok
+test_summary_query_count_is_constant (inventory.tests.test_api.InventoryAPITests) ... ok
+test_zero_delta_through_api_is_400 (inventory.tests.test_api.InventoryAPITests) ... 2026-12-05 15:35:22,424 WARNING django.request Bad Request: /api/v1/admin/bakery-items/1/stock/
+ok
+test_counter_equals_ledger_after_mixed_operations (inventory.tests.test_services.AdjustStockTests) ... ok
+test_fractional_item_delta_is_rejected (inventory.tests.test_services.AdjustStockTests) ... ok
+test_going_below_zero_is_rejected_without_trace (inventory.tests.test_services.AdjustStockTests) ... ok
+test_movement_with_two_targets_violates_constraint (inventory.tests.test_services.AdjustStockTests) ... ok
+test_movements_are_append_only (inventory.tests.test_services.AdjustStockTests) ... ok
+test_restock_writes_one_movement_with_actor (inventory.tests.test_services.AdjustStockTests) ... ok
+test_zero_delta_is_rejected (inventory.tests.test_services.AdjustStockTests) ... ok
+test_admin_cannot_place_orders (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,437 WARNING django.request Forbidden: /api/v1/orders/
+ok
+test_admin_order_list_has_cost_and_margin (orders.tests.test_api.OrderAPITests) ... ok
+test_bill_has_utc_and_business_time (orders.tests.test_api.OrderAPITests) ... ok
+test_client_price_is_ignored (orders.tests.test_api.OrderAPITests) ... ok
+test_history_is_paginated_newest_first_and_own_only (orders.tests.test_api.OrderAPITests) ... ok
+test_history_query_count_is_constant (orders.tests.test_api.OrderAPITests) ... ok
+test_insufficient_stock_is_409 (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,630 WARNING django.request Bad Request: /api/v1/orders/
+2026-12-05 15:35:22,635 WARNING django.request Conflict: /api/v1/orders/
+ok
+test_item_with_orders_cannot_be_deleted_via_api (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,643 WARNING django.request Conflict: /api/v1/admin/bakery-items/1/
+ok
+test_long_idempotency_key_is_rejected (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,645 WARNING django.request Bad Request: /api/v1/orders/
+ok
+test_merged_quantity_above_cap (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,647 WARNING django.request Bad Request: /api/v1/orders/
+ok
+test_no_cost_fields_for_customers (orders.tests.test_api.OrderAPITests) ... ok
+test_other_customers_order_is_404 (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,663 WARNING django.request Not Found: /api/v1/orders/1/
+2026-12-05 15:35:22,664 WARNING django.request Not Found: /api/v1/orders/1/bill/
+ok
+test_place_order_returns_bill (orders.tests.test_api.OrderAPITests) ... ok
+test_quantity_out_of_range (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,671 WARNING django.request Bad Request: /api/v1/orders/
+2026-12-05 15:35:22,672 WARNING django.request Bad Request: /api/v1/orders/
+2026-12-05 15:35:22,672 WARNING django.request Bad Request: /api/v1/orders/
+ok
+test_renamed_rule_keeps_snapshot_name (orders.tests.test_api.OrderAPITests) ... ok
+test_replay_returns_same_order_and_deducts_once (orders.tests.test_api.OrderAPITests) ... ok
+test_same_key_different_payload (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,693 WARNING django.request Conflict: /api/v1/orders/
+ok
+test_too_many_lines (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,696 WARNING django.request Bad Request: /api/v1/orders/
+ok
+test_unknown_item_is_400 (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,698 WARNING django.request Bad Request: /api/v1/orders/
+ok
+test_unverified_customer (orders.tests.test_api.OrderAPITests) ... 2026-12-05 15:35:22,700 WARNING django.request Forbidden: /api/v1/orders/
+ok
+test_cost_snapshot_does_not_change (orders.tests.test_services.PlaceOrderTests) ... ok
+test_duplicate_items_are_merged (orders.tests.test_services.PlaceOrderTests) ... ok
+test_expired_key_can_be_reused_and_cleanup_clears_it (orders.tests.test_services.PlaceOrderTests) ... ok
+test_inactive_item_is_rejected (orders.tests.test_services.PlaceOrderTests) ... ok
+test_one_short_line_rejects_the_whole_order (orders.tests.test_services.PlaceOrderTests) ... ok
+test_rule_ending_today_uses_business_timezone (orders.tests.test_services.PlaceOrderTests) ... ok
+test_sold_item_cannot_be_deleted (orders.tests.test_services.PlaceOrderTests) ... ok
+test_stock_deducted_with_one_movement_per_line (orders.tests.test_services.PlaceOrderTests) ... ok
+test_totals_match_hand_calculation (orders.tests.test_services.PlaceOrderTests) ... ok
+test_admin_only_codes_absent_from_customer_and_service (accounts.tests.test_permissions.CodeBundleTests) ... ok
+test_every_code_is_classified (accounts.tests.test_permissions.CodeBundleTests) ... ok
+test_service_holds_exactly_its_three_codes (accounts.tests.test_permissions.CodeBundleTests) ... ok
+test_auth_routes_resolve_to_expected_views (accounts.tests.test_routes.RouteDeclarationTests) ... ok
+test_float_is_rejected (catalog.tests.test_costing.CostingTests) ... ok
+test_margin_percent (catalog.tests.test_costing.CostingTests) ... ok
+test_margin_with_zero_price (catalog.tests.test_costing.CostingTests) ... ok
+test_rounding_happens_once_half_up (catalog.tests.test_costing.CostingTests) ... ok
+test_single_ingredient_cost_price (catalog.tests.test_costing.CostingTests) ... ok
+test_three_ingredients_match_hand_calculation (catalog.tests.test_costing.CostingTests) ... ok
+test_duplicate_ingredient_is_rejected (catalog.tests.test_validators.RecipeValidatorTests) ... ok
+test_empty_recipe_is_rejected (catalog.tests.test_validators.RecipeValidatorTests) ... ok
+test_three_decimal_places_are_rejected (catalog.tests.test_validators.RecipeValidatorTests) ... ok
+test_total_of_100_is_valid (catalog.tests.test_validators.RecipeValidatorTests) ... ok
+test_totals_off_by_one_hundredth_are_rejected (catalog.tests.test_validators.RecipeValidatorTests) ... ok
+test_zero_or_negative_percentage_is_rejected (catalog.tests.test_validators.RecipeValidatorTests) ... ok
+test_rejects_float (common.tests.test_foundation.MoneyTests) ... ok
+test_rounds_half_up (common.tests.test_foundation.MoneyTests) ... ok
+test_allowed_hosts_parsed_from_env (common.tests.test_settings.SettingsTests) ... ok
+test_prod_cache_is_redis (common.tests.test_settings.SettingsTests) ... ok
+test_prod_without_secret_key_fails_fast (common.tests.test_settings.SettingsTests) ... ok
+test_test_settings_use_locmem_email (common.tests.test_settings.SettingsTests) ... ok
+test_inactive_rule (discounts.tests.test_engine.BusinessDateTests) ... ok
+test_valid_until (discounts.tests.test_engine.BusinessDateTests) ... ok
+test_category_rule (discounts.tests.test_engine.EngineTests) ... ok
+test_discount_never_negative_or_above_gross (discounts.tests.test_engine.EngineTests) ... ok
+test_fixed_discount_is_capped_at_unit_price (discounts.tests.test_engine.EngineTests) ... ok
+test_invalid_rule_is_ignored (discounts.tests.test_engine.EngineTests) ... ok
+test_item_rule (discounts.tests.test_engine.EngineTests) ... ok
+test_min_order_total_uses_subtotal_before_discount (discounts.tests.test_engine.EngineTests) ... ok
+test_min_quantity (discounts.tests.test_engine.EngineTests) ... ok
+test_percent_discount (discounts.tests.test_engine.EngineTests) ... ok
+test_priority_then_lower_id (discounts.tests.test_engine.EngineTests) ... ok
+test_rounding_half_up (discounts.tests.test_engine.EngineTests) ... ok
+test_two_concurrent_deductions_cannot_overshoot (inventory.tests.test_services.ConcurrentStockTests) ... skipped 'row locks need PostgreSQL'
+test_no_stock_writes_outside_the_service (inventory.tests.test_stock_writes.StockWriteRuleTests) ... ok
+test_two_identical_requests_create_one_order (orders.tests.test_services.ParallelReplayTests) ... skipped 'row locks need PostgreSQL'
+
+----------------------------------------------------------------------
+Ran 140 tests in 0.960s
+
+OK (skipped=2)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+ OK
+System check identified no issues (0 silenced).
+exit: 0
+
+## ruff check .
+All checks passed!
+exit: 0
+
+## python manage.py makemigrations --check --dry-run
+No changes detected
+exit: 0

@@ -1,0 +1,287 @@
+# Postman run: task-05-orders
+commit: 69cf8a9
+date: 2026-12-05T15:35:23Z
+command: newman run postman/bakery.postman_collection.json (live dev server, seed_demo data)
+
+newman
+
+Bakery Management API
+
+❏ Health
+↳ Health check
+  GET http://127.0.0.1:8000/healthz/ [200 OK, 291B, 65ms]
+  ✓  status is 200
+
+❏ Auth
+↳ Register
+  POST http://127.0.0.1:8000/api/v1/auth/register/ [201 Created, 355B, 271ms]
+  ✓  status is 201
+  ✓  same message for new and existing email
+
+↳ Verify email
+
+↳ Login
+  POST http://127.0.0.1:8000/api/v1/auth/token/ [200 OK, 835B, 249ms]
+  ✓  status is 200
+  ✓  returns access and refresh
+
+↳ Me
+  GET http://127.0.0.1:8000/api/v1/auth/me/ [200 OK, 440B, 51ms]
+  ✓  status is 200
+  ✓  new accounts are customers
+
+↳ Update me (role is read-only)
+  PATCH http://127.0.0.1:8000/api/v1/auth/me/ [200 OK, 448B, 52ms]
+  ✓  status is 200
+  ✓  username changed, role and verification unchanged
+
+↳ Resend verification email
+  POST http://127.0.0.1:8000/api/v1/auth/verify-email/resend/ [202 Accepted, 369B, 47ms]
+  ✓  status is 202
+
+↳ Refresh token (rotates)
+  POST http://127.0.0.1:8000/api/v1/auth/token/refresh/ [200 OK, 835B, 59ms]
+  ✓  status is 200
+
+↳ Reuse old refresh token (rejected)
+  POST http://127.0.0.1:8000/api/v1/auth/token/refresh/ [401 Unauthorized, 429B, 48ms]
+  ✓  status is 401
+  ✓  error code is unauthenticated
+
+↳ Logout (blacklist refresh)
+  POST http://127.0.0.1:8000/api/v1/auth/token/blacklist/ [200 OK, 298B, 57ms]
+  ✓  status is 200
+
+↳ Refresh after logout (rejected)
+  POST http://127.0.0.1:8000/api/v1/auth/token/refresh/ [401 Unauthorized, 429B, 47ms]
+  ✓  status is 401
+  ✓  error code is unauthenticated
+
+❏ Auth error cases
+↳ Register with a short password
+  POST http://127.0.0.1:8000/api/v1/auth/register/ [400 Bad Request, 456B, 46ms]
+  ✓  status is 400
+  ✓  error code is validation_error
+
+↳ Login with a wrong password
+  POST http://127.0.0.1:8000/api/v1/auth/token/ [401 Unauthorized, 438B, 284ms]
+  ✓  status is 401
+  ✓  error code is unauthenticated
+  ✓  generic message
+
+↳ Me without a token
+  GET http://127.0.0.1:8000/api/v1/auth/me/ [401 Unauthorized, 467B, 48ms]
+  ✓  status is 401
+  ✓  error code is unauthenticated
+
+↳ Verify with a tampered token
+  GET http://127.0.0.1:8000/api/v1/auth/verify-email/?token=not-a-real-token [400 Bad Request, 422B, 47ms]
+  ✓  status is 400
+  ✓  error code is invalid_token
+
+❏ Catalog (admin)
+↳ Admin login
+  POST http://127.0.0.1:8000/api/v1/auth/token/ [200 OK, 827B, 251ms]
+  ✓  status is 200
+
+↳ Create ingredient
+  POST http://127.0.0.1:8000/api/v1/admin/ingredients/ [201 Created, 432B, 54ms]
+  ✓  status is 201
+
+↳ List ingredients
+  GET http://127.0.0.1:8000/api/v1/admin/ingredients/ [200 OK, 1.01kB, 47ms]
+  ✓  status is 200
+  ✓  paginated
+
+↳ Create bakery item with recipe
+  POST http://127.0.0.1:8000/api/v1/admin/bakery-items/ [201 Created, 638B, 58ms]
+  ✓  status is 201
+  ✓  cost price derived
+  ✓  margin
+
+↳ Bakery item detail
+  GET http://127.0.0.1:8000/api/v1/admin/bakery-items/4/ [200 OK, 647B, 47ms]
+  ✓  status is 200
+  ✓  recipe present
+
+↳ Replace recipe totalling 99.99 (rejected)
+  PUT http://127.0.0.1:8000/api/v1/admin/bakery-items/4/recipe/ [400 Bad Request, 461B, 50ms]
+  ✓  status is 400
+  ✓  error code is validation_error
+
+↳ Update selling price
+  PATCH http://127.0.0.1:8000/api/v1/admin/bakery-items/4/ [200 OK, 647B, 56ms]
+  ✓  status is 200
+  ✓  margin recalculated
+
+❏ Products (customer)
+↳ Customer login
+  POST http://127.0.0.1:8000/api/v1/auth/token/ [200 OK, 835B, 247ms]
+  ✓  status is 200
+
+↳ List products
+  GET http://127.0.0.1:8000/api/v1/products/ [200 OK, 887B, 51ms]
+  ✓  status is 200
+  ✓  has products
+  ✓  no cost or ingredient fields
+
+↳ Search products
+  GET http://127.0.0.1:8000/api/v1/products/?search=cup [200 OK, 486B, 46ms]
+  ✓  status is 200
+
+↳ Product detail
+  GET http://127.0.0.1:8000/api/v1/products/2/ [200 OK, 434B, 51ms]
+  ✓  status is 200
+
+↳ Customer on admin endpoint (forbidden)
+  GET http://127.0.0.1:8000/api/v1/admin/bakery-items/ [403 Forbidden, 432B, 48ms]
+  ✓  status is 403
+  ✓  error code is permission_denied
+
+↳ Deactivated item hidden (admin deactivates, customer gets 404)
+  POST http://127.0.0.1:8000/api/v1/admin/bakery-items/4/deactivate/ [200 OK, 623B, 54ms]
+  ✓  status is 200
+
+↳ Deactivated item detail (customer)
+  GET http://127.0.0.1:8000/api/v1/products/4/ [404 Not Found, 405B, 46ms]
+  ✓  status is 404
+  ✓  error code is not_found
+
+❏ Inventory (admin)
+↳ Restock bakery item
+  POST http://127.0.0.1:8000/api/v1/admin/bakery-items/4/stock/ [200 OK, 364B, 58ms]
+  ✓  status is 200
+  ✓  stock is 12
+
+↳ Adjust below zero (rejected)
+  POST http://127.0.0.1:8000/api/v1/admin/bakery-items/4/stock/ [409 Conflict, 456B, 51ms]
+  ✓  status is 409
+  ✓  error code is insufficient_stock
+
+↳ ORDER reason from admin (rejected)
+  POST http://127.0.0.1:8000/api/v1/admin/bakery-items/4/stock/ [400 Bad Request, 441B, 49ms]
+  ✓  status is 400
+  ✓  error code is validation_error
+
+↳ Restock ingredient
+  POST http://127.0.0.1:8000/api/v1/admin/ingredients/6/stock/ [200 OK, 364B, 59ms]
+  ✓  status is 200
+  ✓  ingredient stock
+
+↳ Inventory summary
+  GET http://127.0.0.1:8000/api/v1/admin/inventory/ [200 OK, 1.4kB, 46ms]
+  ✓  status is 200
+  ✓  items and ingredients
+  ✓  low stock flag present
+
+↳ Movements for the item
+  GET http://127.0.0.1:8000/api/v1/admin/inventory/movements/?bakery_item=4 [200 OK, 591B, 50ms]
+  ✓  status is 200
+  ✓  one restock with actor
+
+↳ Movements with a bad date (rejected)
+  GET http://127.0.0.1:8000/api/v1/admin/inventory/movements/?date_from=05-12-2026 [400 Bad Request, 430B, 48ms]
+  ✓  status is 400
+
+↳ Customer reads ledger (forbidden)
+  GET http://127.0.0.1:8000/api/v1/admin/inventory/movements/ [403 Forbidden, 426B, 52ms]
+  ✓  status is 403
+
+❏ Discount rules (admin)
+↳ Create category rule
+  POST http://127.0.0.1:8000/api/v1/admin/discount-rules/ [201 Created, 568B, 55ms]
+  ✓  status is 201
+
+↳ Rule with end before start (rejected)
+  POST http://127.0.0.1:8000/api/v1/admin/discount-rules/ [400 Bad Request, 465B, 50ms]
+  ✓  status is 400
+  ✓  error code is validation_error
+
+↳ List rules
+  GET http://127.0.0.1:8000/api/v1/admin/discount-rules/ [200 OK, 862B, 47ms]
+  ✓  status is 200
+
+↳ Deactivate rule
+  PATCH http://127.0.0.1:8000/api/v1/admin/discount-rules/2/ [200 OK, 573B, 57ms]
+  ✓  status is 200
+  ✓  inactive
+
+↳ Customer creates a rule (forbidden)
+  POST http://127.0.0.1:8000/api/v1/admin/discount-rules/ [403 Forbidden, 432B, 50ms]
+  ✓  status is 403
+
+❏ Orders (customer)
+↳ Find the cupcake
+  GET http://127.0.0.1:8000/api/v1/products/?search=Chocolate Cupcake [200 OK, 486B, 47ms]
+  ✓  status is 200
+
+↳ Place order
+  POST http://127.0.0.1:8000/api/v1/orders/ [201 Created, 732B, 59ms]
+  ✓  status is 201
+  ✓  server price and discount
+  ✓  no cost fields
+  ✓  UTC and local time
+
+↳ Replay same key (same order, 200)
+  POST http://127.0.0.1:8000/api/v1/orders/ [200 OK, 727B, 47ms]
+  ✓  status is 200
+  ✓  same order
+
+↳ Same key, different items (conflict)
+  POST http://127.0.0.1:8000/api/v1/orders/ [409 Conflict, 439B, 47ms]
+  ✓  status is 409
+  ✓  error code is idempotency_conflict
+
+↳ Order more than in stock (rejected)
+  POST http://127.0.0.1:8000/api/v1/orders/ [409 Conflict, 469B, 49ms]
+  ✓  status is 409
+  ✓  error code is insufficient_stock
+
+↳ Quantity 0 (rejected)
+  POST http://127.0.0.1:8000/api/v1/orders/ [400 Bad Request, 486B, 47ms]
+  ✓  status is 400
+  ✓  error code is validation_error
+
+↳ Order history
+  GET http://127.0.0.1:8000/api/v1/orders/ [200 OK, 513B, 48ms]
+  ✓  status is 200
+  ✓  newest first
+
+↳ Order bill
+  GET http://127.0.0.1:8000/api/v1/orders/1/bill/ [200 OK, 721B, 46ms]
+  ✓  status is 200
+  ✓  snapshot rule name
+
+↳ Admin places an order (forbidden)
+  POST http://127.0.0.1:8000/api/v1/orders/ [403 Forbidden, 432B, 47ms]
+  ✓  status is 403
+
+↳ Admin order list with cost and margin
+  GET http://127.0.0.1:8000/api/v1/admin/orders/ [200 OK, 794B, 47ms]
+  ✓  status is 200
+  ✓  cost and margin
+
+↳ Order stock movement in ledger
+  GET http://127.0.0.1:8000/api/v1/admin/inventory/movements/?bakery_item=1 [200 OK, 787B, 48ms]
+  ✓  status is 200
+  ✓  ORDER movement of -6
+
+┌─────────────────────────┬───────────────────┬───────────────────┐
+│                         │          executed │            failed │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│              iterations │                 1 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│                requests │                52 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│            test-scripts │                52 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│      prerequest-scripts │                 4 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│              assertions │                93 │                 0 │
+├─────────────────────────┴───────────────────┴───────────────────┤
+│ total run duration: 4.5s                                        │
+├─────────────────────────────────────────────────────────────────┤
+│ total data received: 13.1kB (approx)                            │
+├─────────────────────────────────────────────────────────────────┤
+│ average response time: 70ms [min: 46ms, max: 284ms, s.d.: 62ms] │
+└─────────────────────────────────────────────────────────────────┘
