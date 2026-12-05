@@ -1,0 +1,38 @@
+# Secrets and local environment
+.env
+.env.*
+.dev-admin-credentials
+
+# VCS, IDE, OS
+.git/
+.gitignore
+.idea/
+.vscode/
+.DS_Store
+
+# Python and build output
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+db.sqlite3
+*.sqlite3
+staticfiles/
+media/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# Not needed at runtime
+*.docx
+*.md
+ai-artifacts/
+postman/
+plan/
+node_modules/
+main.py
+Dockerfile
+.dockerignore
+docker-compose*.yml
