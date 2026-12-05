@@ -10,7 +10,7 @@ Each task maps to a branch and a milestone in `plan.md` (section 10). Design det
 | 02 | [User auth](02-user-auth.md) | 01 | `feature/accounts` | Done |
 | 03 | [Catalog](03-catalog.md) | 01, 02 | `feature/catalog` | Done |
 | 04 | [Inventory](04-inventory.md) | 03 | `feature/inventory` | Done |
-| 05 | [Orders and discounts](05-orders-and-discounts.md) | 03, 04 | `feature/orders` | Planned |
+| 05 | [Orders and discounts](05-orders-and-discounts.md) | 03, 04 | `feature/orders` | Done |
 | 06 | [Admin customisation](06-admin-customisation.md) | 02, 03, 04, 05 | `feature/django-admin` | Planned |
 | 07 | [Hardening and scalability](07-hardening-and-scalability.md) | 02, 05, 06 | `test/suite-hardening` | Planned |
 | 08 | [Docker and deployment](08-docker-and-deployment.md) | 01, 07 | `chore/docker` | Planned |
