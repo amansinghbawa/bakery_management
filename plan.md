@@ -36,6 +36,7 @@ This plan covers the backend-only Bakery Management Application described in the
 | Framework | Django 5.x + Django REST Framework | Preferred by the brief; Django Admin comes built in. |
 | Auth | `djangorestframework-simplejwt` with rotation and blacklist | Standard JWT, with short-lived access tokens and rotating refresh tokens. |
 | Database | SQLite for local development, PostgreSQL in Docker | Both are allowed. Postgres gives proper row locking and is the production target. |
+| Throttling and cache | Redis (Django cache backend), shared by all containers | Rate limits must be global, not per container. |
 | Server | gunicorn behind the Docker container | Production-style process model with configurable workers. |
 | Tests | Django's test runner (`manage.py test`) | No extra dependency; the brief accepts it. |
 | Config | `django-environ` or plain `os.environ` with a `.env.example` | Keeps secrets out of the repo. |
@@ -45,7 +46,8 @@ This plan covers the backend-only Bakery Management Application described in the
 
 ```
 User (AbstractUser)
-  role: ADMIN | CUSTOMER          (role is never accepted from public registration)
+  role: ADMIN | CUSTOMER (role is never accepted from public registration)
+  failed_login_count (int), failed_login_at, locked_until (nullable datetime)
 
 Ingredient
   name (unique), unit (g, ml, piece), cost_per_unit (Decimal), stock_quantity (Decimal >= 0),
@@ -71,16 +73,17 @@ DiscountRule
   name, is_active, discount_type (PERCENT | FIXED), value (Decimal),
   applies_to (ALL | CATEGORY | ITEM), category (nullable), bakery_item (nullable FK),
   min_quantity (int, default 1), min_order_total (Decimal, default 0),
-  valid_from, valid_until (nullable), priority (int)
+  valid_from, valid_until (nullable dates, in BUSINESS_TIMEZONE), priority (int)
 
 Order
   customer (FK User), created_at (UTC), status (PLACED | CANCELLED),
-  idempotency_key (nullable, UNIQUE per customer),
-  subtotal, discount_total, grand_total (Decimal)
+  idempotency_key (nullable, UNIQUE per customer; honoured for 24 hours, cleared when reused after that),
+  subtotal, discount_total, grand_total, total_cost (Decimal)
 
 OrderLine
   order (FK), bakery_item (FK, PROTECT), quantity (int, 1-100),
-  unit_price (snapshot), line_discount (snapshot), line_total
+  unit_price (snapshot), line_discount (snapshot), line_total,
+  unit_cost (snapshot), line_cost (snapshot), rule_name (snapshot)
 
 Bill: a read-only view of an Order (no separate table). It is rendered from the stored snapshots.
 ```
@@ -121,6 +124,9 @@ For a batch of `batch_size` base units, the batch cost is the sum over recipe li
 7. **Money.** `Decimal` everywhere. Rounding to 2 decimal places happens once per line, with `ROUND_HALF_UP`. The server computes every price; the client never sends a price.
 8. **Admin panel.** Ingredients, bakery items with inline recipe lines, discount rules, inventory movements (read-only), orders (read-only), and users. Recipe validation is also enforced in the admin form. Access requires `is_staff` **and** `role == ADMIN`; customers who try to log in to the Django Admin are refused.
 9. **Idempotent order placement.** `POST /orders/` accepts an `Idempotency-Key` header. Replaying the same key from the same customer returns the original order (200) without deducting stock again. Reusing a key with a different payload returns 409.
+10. **Business timezone for discount dates.** Timestamps are stored in UTC. Discount `valid_from` and `valid_until` are calendar dates interpreted in `BUSINESS_TIMEZONE` (`Asia/Kolkata` by default), so a promotion ends at the same local time for every customer.
+11. **Cost snapshots.** Each order line stores the unit cost and line cost at the time of sale. Margin reports use these values, so later ingredient price changes do not rewrite history. Customers never see cost fields.
+12. **Login protection without a Redis dependency.** Throttles use Redis when it is available and a per-container limiter when it is not. Account lockout is stored in the database. Login stays protected during a Redis outage, and the outage does not block legitimate users.
 
 ## 5. Security Measures
 
@@ -133,6 +139,7 @@ These are built into the milestones in section 10, not added later.
 - Passwords use Django's validators, with a minimum length of 12.
 - Registration creates a CUSTOMER and returns 201 with the account. A duplicate email (compared case-insensitively) returns 400. The customer can log in and order straight away.
 - Login and registration are throttled per IP (see below). Login errors use one generic message and do not reveal whether an email or username exists.
+- Account lockout: 5 failed logins within 15 minutes lock the account for 15 minutes. Counters are stored in the database, so lockout works during a Redis outage and across containers. A locked account gets the same generic 401 as a wrong password.
 
 **Authorization**
 - Default-deny: `DEFAULT_PERMISSION_CLASSES = [IsAuthenticated]`. Public endpoints opt in explicitly.
@@ -145,7 +152,21 @@ These are built into the milestones in section 10, not added later.
 - All SQL goes through the ORM. No raw queries built from input.
 
 **Abuse prevention**
-- DRF throttling: `anon` for login and registration (for example 5 per minute per IP), `user` for order placement (for example 30 per minute per user), and a general rate for the rest of the API. Throttled requests return 429 with `Retry-After`.
+- Redis-backed throttling, shared by every container. Per-IP limits use the socket address (`REMOTE_ADDR`).
+  - `ip`: 300 per minute per IP, on every request, authenticated or not. It stops one source from spreading requests across many accounts, and it limits invalid-token floods.
+  - `login`: 5 per minute per IP. `register`: 5 per hour per IP. These limit credential stuffing and sign-up abuse.
+  - `user`: 300 per minute per account. `orders`: 30 per minute per account.
+  - Throttled requests return 429 with `Retry-After`.
+
+**Throttling**
+- Throttle counters live in Redis, so every container shares one count. Without this, a limit of 5 per minute becomes 5 per container.
+- Redis failure policy: each container falls back to its own in-memory limiter. Every scope stays limited, but the limit is per container. Redis failures raise an alert.
+- The client IP comes from the socket address (`REMOTE_ADDR`). `X-Forwarded-For` is not trusted, so a client cannot spoof its address.
+- Shared IPs (offices, mobile carriers) share one per-IP bucket. `ip` is set high for this reason. `login` is the tightest per-IP limit and is the one most likely to affect shared addresses.
+
+**Expiry**
+- Idempotency keys are honoured for `IDEMPOTENCY_WINDOW_HOURS` (24). The order service ignores older keys and clears an expired key when it is reused. The order is kept, and only the key is removed. No background job is needed.
+- Throttle counters expire through their Redis TTL.
 
 **Settings and deployment**
 - `DEBUG = False` in production. `SECRET_KEY`, database credentials, and `ALLOWED_HOSTS` come from environment variables. No secrets in the repo or the image.
@@ -193,7 +214,7 @@ Role bundles:
 | Role | Codes |
 |---|---|
 | CUSTOMER | `products.view_active`, `orders.place`, `orders.view_own`, `users.view_self` |
-| ADMIN | All codes above |
+| ADMIN | All codes above except `products.view_active`, `orders.place`, and `orders.view_own` (admins use the admin endpoints) |
 
 Admins manage the business and do not place customer orders, so `orders.place` stays with customers only.
 
@@ -236,7 +257,7 @@ Future option (not in phase 1): split ADMIN into staff sub-groups such as Catalo
 - **UTC storage.** All timestamps are stored in UTC and converted at the presentation layer.
 
 **Designed, documented, and not built (roadmap)**
-- **Caching.** Product listing and product detail can be cached in Redis, with invalidation on admin update. This is the first thing to add when product reads dominate.
+- **Caching.** Product listing and product detail can be cached in the same Redis instance that serves throttles, with invalidation on admin update. This is the first thing to add when product reads dominate.
 - **Read replicas.** Order history and reports can be routed to a replica. The ORM database router makes this a configuration change.
 - **Connection pooling.** PgBouncer in front of Postgres once the number of containers grows.
 - **Background work.** Best-seller aggregation and report generation would move to a queue (Celery or RQ). The synchronous order path stays fast because it does not wait on them.
@@ -304,6 +325,8 @@ Customers must not see cost price or ingredient data. Tests assert that the cust
 bakery/
 ├── README.md
 ├── plan.md
+├── requirement.md
+├── plan/                    # design.md, concepts.md, tasks/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .dockerignore
@@ -369,6 +392,29 @@ Run with `python manage.py test` locally and `docker compose run --rm web python
 - Replaying an order with the same `Idempotency-Key` returns the original order and deducts stock only once.
 - Reusing a key with a different payload returns 409.
 
+**API tests: registration**
+- Registration returns 201 with the account and no password.
+- A duplicate email, in any letter case, returns 400 and creates no account.
+- A newly registered customer can use customer endpoints straight away.
+
+**API tests: throttles**
+- Limits are shared across two app instances (Redis-backed test, run in Docker Compose).
+- The `ip` limit counts requests from one address across different accounts, and it counts requests with invalid tokens.
+- `login` and `register` limits apply per address, even when the username or email changes.
+- A spoofed `X-Forwarded-For` header is counted against the real peer address.
+- With Redis stopped, login is still throttled by the local limiter, and order placement still works (manual check in Compose).
+
+**Account lockout**
+- Five failures from different IPs lock the account. The correct password is refused until the lock expires.
+- The lock expires after 15 minutes. A successful login resets the counter.
+- A locked account gets the same generic 401 as a wrong password.
+
+**Expiry and time tests**
+- An idempotency key older than the window can be reused: a replay creates a new order and the old order remains.
+- A discount valid until today in Asia/Kolkata applies at 23:30 IST and is inactive at 00:30 IST the next day (time-travel test).
+- The cost snapshot on a past order does not change after an ingredient price update.
+- A customer bill has no cost fields. The admin order list shows line cost.
+
 **API tests: data and queries**
 - Pagination returns the expected page size and respects the maximum.
 - Bill and order-history endpoints stay within a fixed query count (`assertNumQueries`).
@@ -379,57 +425,65 @@ Run with `python manage.py test` locally and `docker compose run --rm web python
 
 ## 10. Milestones and Commit Plan
 
-Branch model: `main` for stable work, feature branches named `feature/<topic>`, merged with `--no-ff`. Commits are small and use imperative messages such as `Add recipe percentage validation`.
+Commits are small, imperative, and grouped by subtask. Each task has its own branch. The branches are stacked in dependency order, so each one builds on the previous one and the last branch holds the whole project:
 
-| # | Branch | Work | Output |
-|---|---|---|---|
-| 1 | `chore/bootstrap` | Django project, DRF, settings split, `.gitignore`, `.env.example`, `requirements.txt`, first commit | Runnable empty project |
-| 2 | `feature/accounts` | Custom User with role, register (role ignored), JWT with rotation and blacklist, password validators, throttles, permission codes and role bundles (`accounts/permissions.py`), default-deny, auth tests | Auth working and hardened |
-| 3 | `feature/catalog` | Ingredient and BakeryItem models, RecipeLine, validation, cost calculation, admin APIs, soft delete with PROTECT | Recipes validated at 100% |
-| 4 | `feature/inventory` | Stock fields and constraints, `InventoryMovement` ledger, adjustment service, inventory summary and movement endpoints | Auditable stock management |
-| 5 | `feature/discounts` | DiscountRule model, pure engine, admin CRUD, unit tests | Discount rules |
-| 6 | `feature/orders` | Order placement with locking, idempotency key, bill endpoint, paginated history with ownership scoping, indexes | Customer ordering |
-| 7 | `feature/django-admin` | `ModelAdmin` configuration, inline recipes, read-only orders and movements, staff and role check, configurable admin URL | Admin panel |
-| 8 | `feature/pagination-and-healthz` | Pagination defaults, `/healthz/`, `select_related` and `assertNumQueries` tests | Scalable reads |
-| 9 | `test/suite-hardening` | Fill gaps across unit, inventory, API, security, and idempotency tests; permission matrix test that checks every route declares its codes; coverage check | Full test suite |
-| 10 | `chore/docker` | Multi-stage Dockerfile, non-root user, `.dockerignore`, `HEALTHCHECK`, compose with Postgres, entrypoint runs migrations, production settings | Hardened container |
-| 12 | `docs/readme-postman` | README with setup, API examples, test and scan commands; Postman collection; `ai-artifacts/` | Documentation |
-| 13 | `docs/plan` | Final `plan.md` updated to match what was built, including the roadmap section | Plan matches code |
+`chore/bootstrap` → `feature/accounts` → `feature/catalog` → `feature/inventory` → `feature/orders` → `feature/django-admin` → `test/suite-hardening` → `chore/docker` → `docs/readme-postman`
 
-Each milestone ends with the test suite passing before it merges.
+**What each branch holds.** `chore/bootstrap` holds the final development plan (`plan.md`, `requirement.md`, and `plan/` with the design, the concepts, and all nine task breakdowns), the project setup, the configuration, and the common code. It has no domain apps. Each Django app (`accounts`, `catalog`, `inventory`, `discounts`, `orders`) is created in the branch of the task that needs it, together with its `INSTALLED_APPS` entry, so each pull request introduces one app from its first file. The custom user model arrives with `accounts` in task 02, before any database is created. Later branches change only their own task's status and notes in `plan/tasks/`.
+
+| # | Task | Branch (as built) | Work | Output |
+|---|---|---|---|---|
+| 1 | 01 | `chore/bootstrap` | Final development plan and task breakdowns; Django project, DRF, settings split, `.gitignore`, pinned requirements, Redis cache configuration, common code (error shape, pagination, money rounding, `TimeStampedModel`), `/healthz/`; no domain apps | Final plan and a runnable project |
+| 2 | 02 | `feature/accounts` | `accounts` app: custom User (role, lockout fields), register, JWT with rotation and blacklist, password validators, permission codes and role bundles, Redis-backed throttles with local fallback, per-IP middleware, account lockout | Auth working and hardened |
+| 3 | 03 | `feature/catalog` | `catalog` app: Ingredient, BakeryItem, RecipeLine, shared recipe validator, pure costing, admin and public APIs, `seed_demo` | Recipes validated at 100% |
+| 4 | 04 | `feature/inventory` | `inventory` app: `InventoryMovement` ledger, `adjust_stock` (the only stock writer), stock endpoints, summary, movement history | Auditable stock |
+| 5 | 05 | `feature/orders` | `discounts` and `orders` apps: discount rules and pure engine (first commits on this branch), business-timezone dates, order placement with locking and idempotency, cost snapshots, bills, history, admin orders | Discounts and ordering |
+| 6 | 06 | `feature/django-admin` | Admin access rule, user admin, admin login lockout, inline recipes, Restock action through the ledger, read-only orders and movements | Admin panel |
+| 7 | 07 | `test/suite-hardening` | Route declaration check, permission matrix, pagination and query budgets, log redaction, coverage, ruff | Full test suite |
+| 8 | 08 | `chore/docker` | Multi-stage Dockerfile, non-root user, `HEALTHCHECK`, Compose with `web`, Postgres, and Redis, production overrides | Hardened container |
+| 9 | 09 | `docs/readme-postman` | README, finalised Postman collection, `ai-artifacts/`, demo script | Documentation |
+
+Planned branches that were folded into others: `feature/discounts` (into `feature/orders`), `feature/pagination-and-healthz` (into tasks 01 to 06), and `docs/plan` (into `chore/bootstrap`, which holds the final plan).
+
+Not built: audit history for prices and recipes (`django-simple-history`). The stock ledger is the only audit trail. See section 12.
 
 ## 11. Requirement Traceability
 
-This table checks each item in the assignment against the plan.
+Each item in the assignment, with the code that covers it and the tests that check it. Test IDs are in `plan/tasks/`.
 
-| Assignment requirement | Where it is covered |
-|---|---|
-| Admin adds ingredients such as milk and eggs | Section 7 admin ingredients; milestone 3 |
-| Admin creates bakery items from catalog ingredients | Sections 3, 7; milestone 3 |
-| Admin views percentages, cost price, selling price | Sections 3 (cost derivation), 7; milestone 3 |
-| Admin manages inventory | Sections 4.3, 7 inventory endpoints; milestone 4 |
-| Customer registers and logs in | Section 7 auth; milestone 2 |
-| Customer lists products | Section 7 `/products/`; milestone 6 |
-| Customer places order and receives bill | Sections 4.2, 7; milestone 6 |
-| Customer views own order history | Sections 4.5, 7 (ownership scoping); milestone 6 |
-| Token-based auth with role-based permissions | Sections 4.5, 5 (grouped permissions); milestone 2 |
-| Customers cannot access admin APIs | Sections 4.5, 9 (access control tests) |
-| Django Admin configured for master data | Section 4.8; milestone 7 |
-| Docker setup | Sections 2, 5 (container hardening); milestone 10 |
-| One additional feature (discount rules) | Section 4.4; milestone 5 |
-| Unit tests: recipe percentages, multi-product bills, feature logic | Section 9 unit tests |
-| Inventory tests: deduction and rejected order | Section 9 inventory tests |
-| API tests: customers blocked from admin, no cross-customer history | Section 9 access control tests |
-| Schema design (models, relationships, constraints) | Section 3 |
-| API structure, formats, error handling | Sections 4.6, 7 |
-| Code organization | Section 8 |
-| README, Postman collection | Milestone 12 |
-| Git usage: clear messages, branches, incremental commits | Section 10 |
-| `plan.md` | This file |
-| `ai-artifacts/` with prompts and design notes | Section 8; milestone 12 |
-| Be able to explain every part | Section 14 |
+| Assignment requirement | Code | Tests |
+|---|---|---|
+| Admin adds ingredients such as milk and eggs | `catalog/views.py` `IngredientAdminViewSet` | T3-12, Postman `Catalog (admin)` |
+| Admin creates bakery items from catalog ingredients | `catalog/serializers.py` `BakeryItemAdminSerializer` | T3-11, T3-13, T3-19 |
+| Admin views percentages, cost price, selling price | `catalog/costing.py`, `BakeryItemAdminSerializer` | T3-07 to T3-10, T3-13 |
+| Recipe percentages must total 100% | `catalog/validators.py` (API and admin) | T3-01 to T3-06, T3-17, T6-05, T6-06 |
+| Admin manages inventory | `inventory/services.py`, `inventory/views.py` | T4-01 to T4-12 |
+| Customer registers and logs in | `accounts/views.py`, `accounts/serializers.py` | T2-01 to T2-05, T2-11, T2-12, T2-19 |
+| Customer lists products | `catalog/views.py` `ProductViewSet` | T3-14, T3-15, T3-20 |
+| Customer places order and receives bill | `orders/services.py` `place_order`, `orders/bills.py` | T5-12, T5-13, T5-19, T5-33 |
+| Customer views own order history | `orders/views.py` `OrderViewSet` | T5-27 to T5-29 |
+| Token-based auth with role-based permissions | `accounts/permissions.py` `HasCodes`, simplejwt settings | T2-16 to T2-21, T7-01, T7-02 |
+| Customers cannot access admin APIs | `HasCodes` with default deny | T3-16, T4-09, T5-36, T7-02 |
+| Django Admin configured for master data | `*/admin.py`, `accounts/admin_site.py` | T6-01 to T6-14 |
+| Docker setup | `Dockerfile`, `docker-compose.yml`, `scripts/` | Startup checks without Docker (T8-01 to T8-11 need Docker) |
+| One additional feature (discount rules) | `discounts/` | T5-01 to T5-11, T5-32, T5-35, T5-36 |
+| Unit tests: recipe percentages, multi-product bills, feature logic | `catalog/tests/`, `orders/tests/`, `discounts/tests/` | T3-01 to T3-10, T5-12, T5-01 to T5-11 |
+| Inventory tests: deduction and rejected order | `inventory/tests/`, `orders/tests/test_services.py` | T4-05, T5-13, T5-14 |
+| API tests: customers blocked from admin, no cross-customer history | `common/tests/test_hardening.py`, `orders/tests/test_api.py` | T7-02, T5-27 |
+| Schema design (models, relationships, constraints) | `*/models.py`, migrations | T4-04, T5-34, check constraints in section 3 |
+| API structure, formats, error handling | `common/exceptions.py`, `common/pagination.py` | T1-03 to T1-06, T7-03 |
+| Code organization | One app per domain (section 8) | Route declaration test T7-01 |
+| README, Postman collection | `README.md`, `postman/` | Postman run per task with newman |
+| Git usage: clear messages, branches, incremental commits | Section 10 | `git log` |
+| `plan.md` | This file | |
+| Throttling works across containers | Redis cache in `common/throttles.py` and `common/middleware.py` | T2-22, T2-23, T2-25, T2-26; T7-06 is a manual Compose check |
+| Login protection survives a Redis outage | Local fallback, `accounts/lockout.py` | T2-13 to T2-15, T2-26, T6-11 |
+| Per-IP limit on all requests and per-address login limits | `common/middleware.py`, `LoginThrottle` | T2-22, T2-23, T2-25 |
+| Cost and discount dates are reliable over time | Cost snapshots on `OrderLine`, `discounts/dates.py` | T5-24, T5-32, T5-35 |
+| `ai-artifacts/` with prompts and design notes | `ai-artifacts/` | |
+| Be able to explain every part | `plan/concepts.md`, `ai-artifacts/demo-script.md` | |
 
-**Corrections made in this revision**
+**Corrections made in earlier revisions**
 - Section 4.4 previously described `min_order_total` as a discount step, which had no matching model fields. It is now a threshold condition.
 - The Django Admin was not restricted to admin users, and registration could have accepted a role. Both are now covered in sections 4.8 and 5.
 - Pagination, throttling, idempotency, the stock ledger, and indexes were missing and are now in sections 3, 5, 6, and 9.
@@ -455,12 +509,16 @@ This table checks each item in the assignment against the plan.
 5. **Existing `main.py`.** The folder contains a PyCharm template `main.py` and an `.idea/` directory. The plan assumes `main.py` is removed once the Django project is scaffolded. This is not done automatically.
 6. **Discount stacking.** Assumed: one discount per line, highest priority wins. Stacking is a possible extension.
 7. **Throttle and cap values.** The numbers in sections 5 and 3 are reasonable defaults and are configurable through settings.
+8. **Business timezone.** Assumed: `Asia/Kolkata`. Confirm that discount dates should follow this zone.
+9. **Lockout policy.** Assumed: 5 failures in 15 minutes, 15-minute lock. Confirm the thresholds, and whether admin accounts need stricter values.
+10. **Per-IP rates.** Assumed: `ip` 300 per minute, `login` 5 per minute. Confirm both, including whether offices or carrier NAT need a higher `login` limit.
 
 ## 14. Definition of Done
 
 - All must-haves in section 1 are implemented and demonstrable.
 - Every security measure in section 5 that is marked for the current milestones is in place and tested.
-- `docker compose up` starts the app and the database, and `/healthz/` responds.
+- `docker compose up -d --build` starts the app, database, and Redis, and `/healthz/` responds.
+- A new customer can register, log in, and place an order straight away.
 - `python manage.py test` and the Docker test command both pass.
 - `ruff` runs clean and coverage is reported.
 - README covers setup, environment variables, API examples, and test commands.
