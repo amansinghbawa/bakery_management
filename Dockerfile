@@ -26,7 +26,11 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY . .
 # Static files are collected at build time; dev settings need no secrets for this step.
+# chmod: files keep their host modes on COPY. A checkout with owner-only modes (600) would
+# leave /app unreadable for the non-root user, so make files readable and directories
+# traversable for everyone, then mark the scripts executable.
 RUN DJANGO_SETTINGS_MODULE=config.settings.dev python manage.py collectstatic --noinput -v 0 \
+ && chmod -R a+rX /app \
  && chmod +x scripts/*.sh
 USER app
 EXPOSE 8000
