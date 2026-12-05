@@ -1,0 +1,50 @@
+"""Permission codes, role bundles, and the default-deny HasCodes class (design.md section 6).
+
+Python 3.10 has no StrEnum, so codes use (str, Enum).
+"""
+
+from enum import Enum
+
+from rest_framework.permissions import BasePermission
+
+
+class Code(str, Enum):
+    PRODUCTS_VIEW_ACTIVE = "products.view_active"
+    CATALOG_MANAGE = "catalog.manage"
+    INVENTORY_ADJUST = "inventory.adjust"
+    DISCOUNTS_MANAGE = "discounts.manage"
+    ORDERS_PLACE = "orders.place"
+    ORDERS_VIEW_OWN = "orders.view_own"
+    ORDERS_VIEW_ALL = "orders.view_all"
+    USERS_VIEW_SELF = "users.view_self"
+    USERS_MANAGE = "users.manage"
+    ADMIN_SITE_ACCESS = "admin_site.access"
+
+
+ALL_CODES = frozenset(Code)
+
+CUSTOMER_CODES = frozenset(
+    {Code.PRODUCTS_VIEW_ACTIVE, Code.ORDERS_PLACE, Code.ORDERS_VIEW_OWN, Code.USERS_VIEW_SELF}
+)
+
+ROLE_BUNDLES = {
+    "ADMIN": ALL_CODES,
+    "CUSTOMER": CUSTOMER_CODES,
+}
+
+
+def has_codes(user, codes) -> bool:
+    if user is None or not user.is_authenticated:
+        return False
+    return set(codes) <= ROLE_BUNDLES.get(user.role, frozenset())
+
+
+class HasCodes(BasePermission):
+    """The view declares `required_codes`: action name -> codes. Undeclared actions are denied."""
+
+    def has_permission(self, request, view):
+        action = getattr(view, "action", None) or request.method.lower()
+        required = getattr(view, "required_codes", {}).get(action)
+        if required is None:
+            return False  # default deny
+        return has_codes(request.user, required)
