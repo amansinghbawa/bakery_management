@@ -214,7 +214,7 @@ Role bundles:
 | Role | Codes |
 |---|---|
 | CUSTOMER | `products.view_active`, `orders.place`, `orders.view_own`, `users.view_self` |
-| ADMIN | All codes above |
+| ADMIN | All codes above except `products.view_active`, `orders.place`, and `orders.view_own` (admins use the admin endpoints) |
 
 Admins manage the business and do not place customer orders, so `orders.place` stays with customers only.
 
