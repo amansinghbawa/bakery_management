@@ -8,6 +8,7 @@ from django.db import transaction
 
 from accounts.models import User
 from catalog.models import BakeryItem, Ingredient, RecipeLine
+from inventory.services import adjust_stock
 
 INGREDIENTS = [
     ("Flour", "g", "0.0400"),
@@ -70,7 +71,6 @@ class Command(BaseCommand):
                     "batch_size": Decimal(batch),
                     "units_per_batch": units,
                     "selling_price": Decimal(price),
-                    "stock_quantity": stock,
                 },
             )
             if created:
@@ -78,6 +78,7 @@ class Command(BaseCommand):
                     RecipeLine(bakery_item=item, ingredient=ingredients[i], percentage=Decimal(p))
                     for i, p in recipe
                 )
+                adjust_stock(target=item, delta=stock, reason="RESTOCK", note="seed_demo")
         self.stdout.write(self.style.SUCCESS("Demo data ready: demo_admin, demo_customer."))
 
     def _user(self, username, password, **fields):
