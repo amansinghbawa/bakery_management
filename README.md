@@ -123,7 +123,7 @@ Key behaviour: prices come from the server only; the whole order is rejected if 
 
 ## Postman
 
-Import `postman/bakery.postman_collection.json` and `postman/bakery.local.postman_environment.json`. Run `seed_demo` first, then run the whole collection in order. Login requests store tokens; every request checks its status and error code.
+Import `postman/bakery.postman_collection.json` and `postman/bakery.local.postman_environment.json`. Run `seed_demo` first, then run the whole collection in order. The collection logs in four times, and login is limited to 5 per minute per IP: wait a minute before rerunning it, or after trying the curl examples above, or you will see 429 responses. Login requests store tokens; every request checks its status and error code.
 
 From the command line:
 

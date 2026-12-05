@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Bakery Management API",
-    "description": "Extended task by task; each folder names the task that added it. Set `baseUrl` in the environment. For the admin and customer folders, load demo users first: `python manage.py seed_demo` (demo_admin and demo_customer, password demo-pass-12345, development only). Login requests store the tokens.",
+    "description": "Extended task by task; each folder names the task that added it. Set `baseUrl` in the environment. For the admin and customer folders, load demo users first: `python manage.py seed_demo` (demo_admin and demo_customer, password demo-pass-12345, development only). Login requests store the tokens. Login is limited to 5 per minute per IP and the collection logs in four times: wait a minute between runs, or the logins return 429.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
