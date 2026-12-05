@@ -37,6 +37,7 @@
 
 - T9-01 (fresh clone, README local steps, README curl examples, full Postman run): passed. The full suite passes on the final branch.
 - T9-02 (Docker steps) needs a machine with Docker.
+- Email check against a real Mailpit server (v1.34.1 binary; Docker was not available): verification email and link, duplicate-address notice, resend, and lock notice, all read back through the Mailpit API. 14 of 14 checks passed. It found that the dev server log printed verification tokens (bug 14 in `ai-artifacts/reviews/bugs-caught.md`), fixed on `test/suite-hardening`.
 - T9-03: 52 requests, 93 assertions, 0 failed. Login is limited to 5 per minute per IP and the collection logs in four times, so wait a minute between runs (noted in the README and the collection description).
 - T9-05: no `.env`, `.idea`, `*.docx`, or `db.sqlite3` is tracked. Every task branch has its own commits; the branches are stacked so the last one holds the whole project.
 - T9-06: `ai-artifacts/prompt-log.md` has 16 entries covering every task.
