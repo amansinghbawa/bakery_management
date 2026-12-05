@@ -7,17 +7,17 @@
 
 ## Subtasks
 
-- [ ] 2.1 Create the `accounts` app with the custom `User` (migrations `0001` and `0002`) and set `AUTH_USER_MODEL`. Fields: `role` (`ADMIN`, `CUSTOMER`), `failed_login_count`, `failed_login_at`, `locked_until`. Make email unique.
-- [ ] 2.2 `RegisterSerializer`: username, email, password (minimum 12 characters, Django validators). Ignore `role`. Reject a duplicate email (case-insensitive).
-- [ ] 2.3 Register view: creates a `CUSTOMER` and returns 201 with `{id, username, email}`. The customer can log in and use customer endpoints at once.
-- [ ] 2.4 Login view using a `LoginSerializer` on top of `TokenObtainPairSerializer`: check the lock first, then the password.
-- [ ] 2.5 `accounts/lockout.py`: `record_failure`, `record_success`, `is_locked`. The lock state is stored in the database.
-- [ ] 2.6 Refresh rotation and blacklist. `POST /auth/token/blacklist/` for logout.
-- [ ] 2.7 `accounts/permissions.py`: `Code` enum, `ROLE_BUNDLES`, `has_codes()`, `HasCodes` permission class with default deny.
-- [ ] 2.8 `common/throttles.py`: `SafeThrottleMixin` (Redis failure falls back to `local`), `SafeIPThrottle`, `SafeUserThrottle`, `LoginThrottle`, `RegisterThrottle`. IP-based limits key on `REMOTE_ADDR`; `X-Forwarded-For` is not trusted.
-- [ ] 2.9 `GET` and `PATCH /auth/me/`. `role`, `email`, and lock fields are read-only.
-- [ ] 2.10 Route declaration test (base version). It expands in task 07.
-- [ ] 2.11 Postman: `Health`, `Auth`, and `Auth error cases` folders. Login and Refresh tests store the tokens.
+- [x] 2.1 Create the `accounts` app with the custom `User` (migrations `0001` and `0002`) and set `AUTH_USER_MODEL`. Fields: `role` (`ADMIN`, `CUSTOMER`), `failed_login_count`, `failed_login_at`, `locked_until`. Make email unique.
+- [x] 2.2 `RegisterSerializer`: username, email, password (minimum 12 characters, Django validators). Ignore `role`. Reject a duplicate email (case-insensitive).
+- [x] 2.3 Register view: creates a `CUSTOMER` and returns 201 with `{id, username, email}`. The customer can log in and use customer endpoints at once.
+- [x] 2.4 Login view using a `LoginSerializer` on top of `TokenObtainPairSerializer`: check the lock first, then the password.
+- [x] 2.5 `accounts/lockout.py`: `record_failure`, `record_success`, `is_locked`. The lock state is stored in the database.
+- [x] 2.6 Refresh rotation and blacklist. `POST /auth/token/blacklist/` for logout.
+- [x] 2.7 `accounts/permissions.py`: `Code` enum, `ROLE_BUNDLES`, `has_codes()`, `HasCodes` permission class with default deny.
+- [x] 2.8 `common/throttles.py`: `SafeThrottleMixin` (Redis failure falls back to `local`), `SafeIPThrottle`, `SafeUserThrottle`, `LoginThrottle`, `RegisterThrottle`. IP-based limits key on `REMOTE_ADDR`; `X-Forwarded-For` is not trusted.
+- [x] 2.9 `GET` and `PATCH /auth/me/`. `role`, `email`, and lock fields are read-only.
+- [x] 2.10 Route declaration test (base version). It expands in task 07.
+- [x] 2.11 Postman: `Health`, `Auth`, and `Auth error cases` folders. Login and Refresh tests store the tokens.
 
 ## Acceptance
 
@@ -50,9 +50,18 @@
 | T2-25 | api | Peer sends a spoofed `X-Forwarded-For` | Counted against the real peer, not the spoofed address |
 | T2-26 | service | Redis cache raises `ConnectionError` | Request allowed; error logged with scope |
 
+## Notes
+
+- All 33 suite tests pass (`python manage.py test --settings=config.settings.test`). T2-01 to T2-26 are in `accounts/tests/`.
+- Manual check still open: a live Redis outage.
+- `role` is set to `ADMIN` for superusers on save. `email` is read-only in `/auth/me/`.
+- Postman run (newman, live dev server): 12 requests, 22 assertions, 0 failed.
+- Known limits: a taken username or email reveals itself on register (uniqueness errors). Lock counts are approximate under heavy concurrency.
+- Migration 0002 adds a unique `email`. If a dev database has users with blank emails, reset it.
+
 ## Review checklist
 
-- [ ] Password hashing uses Django's default hasher, or Argon2 if chosen.
-- [ ] Lock and wrong-password responses are identical.
-- [ ] Tokens and passwords never appear in logs.
-- [ ] `role` cannot be set through any API.
+- [x] Password hashing uses Django's default hasher, or Argon2 if chosen.
+- [x] Lock and wrong-password responses are identical.
+- [x] Tokens and passwords never appear in logs.
+- [x] `role` cannot be set through any API.
