@@ -6,7 +6,7 @@ Each task maps to a branch and a milestone in `plan.md` (section 10). Design det
 
 | # | Task | Depends on | Branch | Status |
 |---|---|---|---|---|
-| 01 | [Project setup](01-project-setup.md) | none | `chore/bootstrap` | Planned |
+| 01 | [Project setup](01-project-setup.md) | none | `chore/bootstrap` | Done |
 | 02 | [User auth](02-user-auth.md) | 01 | `feature/accounts` | Planned |
 | 03 | [Catalog](03-catalog.md) | 01, 02 | `feature/catalog` | Planned |
 | 04 | [Inventory](04-inventory.md) | 03 | `feature/inventory` | Planned |
