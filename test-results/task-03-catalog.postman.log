@@ -1,0 +1,168 @@
+# Postman run: task-03-catalog
+commit: 82914c9
+date: 2026-12-05T15:25:40Z
+command: newman run postman/bakery.postman_collection.json (live dev server, seed_demo data)
+
+newman
+
+Bakery Management API
+
+❏ Health
+↳ Health check
+  GET http://127.0.0.1:8000/healthz/ [200 OK, 291B, 59ms]
+  ✓  status is 200
+
+❏ Auth
+↳ Register
+  POST http://127.0.0.1:8000/api/v1/auth/register/ [201 Created, 355B, 264ms]
+  ✓  status is 201
+  ✓  same message for new and existing email
+
+↳ Verify email
+
+↳ Login
+  POST http://127.0.0.1:8000/api/v1/auth/token/ [200 OK, 835B, 251ms]
+  ✓  status is 200
+  ✓  returns access and refresh
+
+↳ Me
+  GET http://127.0.0.1:8000/api/v1/auth/me/ [200 OK, 440B, 45ms]
+  ✓  status is 200
+  ✓  new accounts are customers
+
+↳ Update me (role is read-only)
+  PATCH http://127.0.0.1:8000/api/v1/auth/me/ [200 OK, 448B, 53ms]
+  ✓  status is 200
+  ✓  username changed, role and verification unchanged
+
+↳ Resend verification email
+  POST http://127.0.0.1:8000/api/v1/auth/verify-email/resend/ [202 Accepted, 369B, 48ms]
+  ✓  status is 202
+
+↳ Refresh token (rotates)
+  POST http://127.0.0.1:8000/api/v1/auth/token/refresh/ [200 OK, 835B, 58ms]
+  ✓  status is 200
+
+↳ Reuse old refresh token (rejected)
+  POST http://127.0.0.1:8000/api/v1/auth/token/refresh/ [401 Unauthorized, 429B, 45ms]
+  ✓  status is 401
+  ✓  error code is unauthenticated
+
+↳ Logout (blacklist refresh)
+  POST http://127.0.0.1:8000/api/v1/auth/token/blacklist/ [200 OK, 298B, 57ms]
+  ✓  status is 200
+
+↳ Refresh after logout (rejected)
+  POST http://127.0.0.1:8000/api/v1/auth/token/refresh/ [401 Unauthorized, 429B, 52ms]
+  ✓  status is 401
+  ✓  error code is unauthenticated
+
+❏ Auth error cases
+↳ Register with a short password
+  POST http://127.0.0.1:8000/api/v1/auth/register/ [400 Bad Request, 456B, 50ms]
+  ✓  status is 400
+  ✓  error code is validation_error
+
+↳ Login with a wrong password
+  POST http://127.0.0.1:8000/api/v1/auth/token/ [401 Unauthorized, 438B, 246ms]
+  ✓  status is 401
+  ✓  error code is unauthenticated
+  ✓  generic message
+
+↳ Me without a token
+  GET http://127.0.0.1:8000/api/v1/auth/me/ [401 Unauthorized, 467B, 47ms]
+  ✓  status is 401
+  ✓  error code is unauthenticated
+
+↳ Verify with a tampered token
+  GET http://127.0.0.1:8000/api/v1/auth/verify-email/?token=not-a-real-token [400 Bad Request, 422B, 49ms]
+  ✓  status is 400
+  ✓  error code is invalid_token
+
+❏ Catalog (admin)
+↳ Admin login
+  POST http://127.0.0.1:8000/api/v1/auth/token/ [200 OK, 827B, 257ms]
+  ✓  status is 200
+
+↳ Create ingredient
+  POST http://127.0.0.1:8000/api/v1/admin/ingredients/ [201 Created, 432B, 53ms]
+  ✓  status is 201
+
+↳ List ingredients
+  GET http://127.0.0.1:8000/api/v1/admin/ingredients/ [200 OK, 993B, 52ms]
+  ✓  status is 200
+  ✓  paginated
+
+↳ Create bakery item with recipe
+  POST http://127.0.0.1:8000/api/v1/admin/bakery-items/ [201 Created, 638B, 60ms]
+  ✓  status is 201
+  ✓  cost price derived
+  ✓  margin
+
+↳ Bakery item detail
+  GET http://127.0.0.1:8000/api/v1/admin/bakery-items/4/ [200 OK, 647B, 46ms]
+  ✓  status is 200
+  ✓  recipe present
+
+↳ Replace recipe totalling 99.99 (rejected)
+  PUT http://127.0.0.1:8000/api/v1/admin/bakery-items/4/recipe/ [400 Bad Request, 461B, 53ms]
+  ✓  status is 400
+  ✓  error code is validation_error
+
+↳ Update selling price
+  PATCH http://127.0.0.1:8000/api/v1/admin/bakery-items/4/ [200 OK, 647B, 103ms]
+  ✓  status is 200
+  ✓  margin recalculated
+
+❏ Products (customer)
+↳ Customer login
+  POST http://127.0.0.1:8000/api/v1/auth/token/ [200 OK, 835B, 251ms]
+  ✓  status is 200
+
+↳ List products
+  GET http://127.0.0.1:8000/api/v1/products/ [200 OK, 887B, 52ms]
+  ✓  status is 200
+  ✓  has products
+  ✓  no cost or ingredient fields
+
+↳ Search products
+  GET http://127.0.0.1:8000/api/v1/products/?search=cup [200 OK, 486B, 50ms]
+  ✓  status is 200
+
+↳ Product detail
+  GET http://127.0.0.1:8000/api/v1/products/2/ [200 OK, 434B, 48ms]
+  ✓  status is 200
+
+↳ Customer on admin endpoint (forbidden)
+  GET http://127.0.0.1:8000/api/v1/admin/bakery-items/ [403 Forbidden, 432B, 48ms]
+  ✓  status is 403
+  ✓  error code is permission_denied
+
+↳ Deactivated item hidden (admin deactivates, customer gets 404)
+  POST http://127.0.0.1:8000/api/v1/admin/bakery-items/4/deactivate/ [200 OK, 623B, 58ms]
+  ✓  status is 200
+
+↳ Deactivated item detail (customer)
+  GET http://127.0.0.1:8000/api/v1/products/4/ [404 Not Found, 405B, 48ms]
+  ✓  status is 404
+  ✓  error code is not_found
+
+┌─────────────────────────┬───────────────────┬───────────────────┐
+│                         │          executed │            failed │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│              iterations │                 1 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│                requests │                28 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│            test-scripts │                28 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│      prerequest-scripts │                 3 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│              assertions │                49 │                 0 │
+├─────────────────────────┴───────────────────┴───────────────────┤
+│ total run duration: 2.9s                                        │
+├─────────────────────────────────────────────────────────────────┤
+│ total data received: 6.54kB (approx)                            │
+├─────────────────────────────────────────────────────────────────┤
+│ average response time: 89ms [min: 45ms, max: 264ms, s.d.: 77ms] │
+└─────────────────────────────────────────────────────────────────┘

@@ -26,8 +26,9 @@ htmlcov/
 # Assignment file (kept local, not part of the repo)
 *.docx
 
-# Logs and local scratch
+# Logs and local scratch (stored test reports are kept)
 *.log
+!test-results/*.log
 *.sqlite3
 .dev-admin-credentials
 
