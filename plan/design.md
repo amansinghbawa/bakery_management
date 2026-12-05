@@ -588,7 +588,8 @@ ROLE_BUNDLES = {
         Code.PRODUCTS_VIEW_ACTIVE, Code.ORDERS_PLACE,
         Code.ORDERS_VIEW_OWN, Code.USERS_VIEW_SELF,
     }),
-    "ADMIN": ALL_CODES - {Code.ORDERS_PLACE},   # admins manage the shop; they do not buy
+    # Admins use the admin endpoints; customer-facing codes are left out (plan.md 5).
+    "ADMIN": ALL_CODES - {Code.PRODUCTS_VIEW_ACTIVE, Code.ORDERS_PLACE, Code.ORDERS_VIEW_OWN},
     "SERVICE": frozenset({Code.PRODUCTS_VIEW_ACTIVE, Code.INVENTORY_VIEW, Code.REPORTS_VIEW_SALES}),
 }
 
