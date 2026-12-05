@@ -2,6 +2,7 @@
 
 import ipaddress
 from datetime import timedelta
+from unittest import mock
 
 import time_machine
 from django.core import mail
@@ -234,3 +235,32 @@ class MeAndPermissionTests(AuthTestCase):
         self.assertEqual(user.username, "ana-new")
         self.assertEqual(user.role, "CUSTOMER")
         self.assertFalse(user.email_verified)
+
+
+class MailOutageTests(AuthTestCase):
+    """A down mail server is logged and never turns a request into a 500."""
+
+    def test_lock_still_applies_when_notice_email_fails(self):  # T2-27
+        user = self.make_user()
+        with mock.patch("accounts.email.send_mail", side_effect=OSError("mail server down")):
+            with self.assertLogs("accounts.email", level="ERROR") as logs:
+                responses = [self.login("ana", password="wrong-password-value") for _ in range(5)]
+        self.assertEqual([r.status_code for r in responses], [401] * 5)
+        self.assertEqual(logs.records[0].kind, "lock_notice")
+        user.refresh_from_db()
+        self.assertIsNotNone(user.locked_until)
+
+    def test_register_returns_201_when_verification_email_fails(self):  # T2-28
+        with mock.patch("accounts.email.send_mail", side_effect=OSError("mail server down")):
+            with self.assertLogs("accounts.email", level="ERROR"):
+                response = self.client.post(
+                    "/api/v1/auth/register/",
+                    {
+                        "username": "zoe",
+                        "email": "zoe@example.com",
+                        "password": "a-long-enough-pass-1",
+                    },
+                    format="json",
+                )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(User.objects.filter(username="zoe").exists())

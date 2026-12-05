@@ -56,12 +56,15 @@
 | T2-24 | api | Allowlisted IP, 301 requests | Not throttled by `ip`; login still throttled |
 | T2-25 | api | Public peer sends a spoofed `X-Forwarded-For` | Counted against the real peer, not the spoofed address |
 | T2-26 | service | Redis cache raises `ConnectionError` | Request allowed; error logged with scope |
+| T2-27 | service | Mail server down while the fifth failure locks the account | 401 (not 500); lock applied; error logged |
+| T2-28 | api | Mail server down during registration | 201; user created; error logged |
 
 ## Notes
 
-- All 41 suite tests pass (`python manage.py test --settings=config.settings.test`). T2-01 to T2-26 are in `accounts/tests/`.
+- All 43 suite tests pass (`python manage.py test --settings=config.settings.test`). T2-01 to T2-28 are in `accounts/tests/`.
 - Manual checks still open: the verification email in Mailpit (needs `docker compose --profile dev up`), and a live Redis outage.
 - `role` is set to `ADMIN` for superusers on save. `email` is read-only in `/auth/me/`.
+- A mail outage is logged and never fails the request (`accounts/email.py`). Found by the live retest: the lock notice raised a 500 when Mailpit was down. `EMAIL_TIMEOUT` is 10 seconds.
 - Known limits: a taken username still reveals itself on register (username uniqueness). Lock counts are approximate under heavy concurrency.
 - Migration 0002 adds a unique `email`. If a dev database has users with blank emails, reset it.
 

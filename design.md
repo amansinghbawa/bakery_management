@@ -345,6 +345,8 @@ def send_verification_email(user) -> None:
     )
 ```
 
+**Mail outages.** Sending is synchronous. If the mail server is down or slow (`EMAIL_TIMEOUT`, 10 s), the error is logged with the email kind and user ID, and the request still succeeds. The user can use resend. Message bodies are never logged, because they can hold a token.
+
 The token is stateless. Its signature covers only the user ID, and it expires by age. Replaying it is harmless, because verification is idempotent, so no token table is needed.
 
 **Unverified accounts** hold the `UNVERIFIED` bundle, which contains only `users.view_self`. Order endpoints return 403 with code `email_not_verified`. See section 6.

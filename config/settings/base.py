@@ -149,6 +149,8 @@ EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="bakery@localhost")
 APP_BASE_URL = env("APP_BASE_URL", default="http://localhost:8000")
 EMAIL_VERIFY_HOURS = env.int("EMAIL_VERIFY_HOURS", default=24)
+# Seconds. A slow mail server must not hang requests.
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
 
 LOGGING = {
     "version": 1,
