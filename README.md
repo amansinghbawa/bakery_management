@@ -1,0 +1,165 @@
+# Bakery Management API
+
+Backend for a bakery: admins manage ingredients, recipes, stock, and discount rules; customers browse products, place orders, and get bills. Django 5.2, Django REST Framework, JWT, PostgreSQL, Redis. No frontend.
+
+| Document | What it holds |
+|---|---|
+| [`requirement.md`](requirement.md) | The assignment, reduced to what shapes the build |
+| [`plan.md`](plan.md) | Decisions, security, milestones, and requirement traceability |
+| [`plan/design.md`](plan/design.md) | Data model, auth, permissions, costing, discounts, order placement, deployment |
+| [`plan/concepts.md`](plan/concepts.md) | Every concept used, in plain words |
+| [`plan/tasks/`](plan/tasks/) | Task breakdown, test case tables, and notes per task |
+| [`ai-artifacts/`](ai-artifacts/) | How AI was used: prompt log, design notes, bugs caught, demo script |
+
+## Quick start (Docker)
+
+Needs Docker with Compose v2.
+
+```bash
+cp .env.example .env
+# Edit .env: set DJANGO_SECRET_KEY, POSTGRES_PASSWORD, REDIS_PASSWORD
+# (letters, digits, - and _ only; generate with: python3 -c "import secrets; print(secrets.token_urlsafe(32))")
+docker compose up -d --build
+docker compose ps                                   # web becomes "healthy" within about a minute
+curl http://localhost:8000/healthz/                 # {"status": "ok"}
+docker compose exec web python manage.py seed_demo  # demo users, ingredients, items, one discount rule
+```
+
+- API: `http://localhost:8000/api/v1/`
+- Django Admin: `http://localhost:8000/admin/` (log in as `demo_admin`)
+- Tests in the container, on PostgreSQL: `docker compose run --rm web python manage.py test --settings=config.settings.test`
+- Production stack (prod settings, no test tools, admin at `/staff-console/`): `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`
+
+Services: `web` (gunicorn, non-root), `db` (Postgres 16), `redis` (password, no host port). Postgres and Redis publish no ports.
+
+## Local setup (no Docker)
+
+Needs Python 3.10. Uses SQLite. Redis is optional: without it, throttles fall back to a per-process limiter and log an error per request.
+
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+python manage.py migrate
+python manage.py seed_demo
+python manage.py runserver
+```
+
+No `.env` is needed locally: development defaults apply (`config.settings.dev`). If you do copy `.env.example`, keep comments on their own lines; django-environ reads an inline `# comment` as part of the value.
+
+## Demo accounts
+
+`seed_demo` creates (development only; it refuses to run with `DEBUG` off):
+
+| User | Role | Password |
+|---|---|---|
+| `demo_admin` | ADMIN, staff, superuser | `demo-pass-12345` |
+| `demo_customer` | CUSTOMER | `demo-pass-12345` |
+
+Plus five ingredients, three items with stock (Chocolate Cupcake, Butter Croissant, Plain Bread), and the rule "Cupcake 10% off (6 or more)".
+
+## API
+
+Base path `/api/v1/`. Send `Authorization: Bearer <access>`. Errors always look like `{"error": {"code", "message", "details"}}`. Lists are paginated (`count`, `next`, `previous`, `results`; 20 per page, `page_size` up to 100).
+
+| Area | Endpoints | Who |
+|---|---|---|
+| Auth | `POST auth/register/`, `POST auth/token/`, `POST auth/token/refresh/`, `POST auth/token/blacklist/`, `GET PATCH auth/me/` | Anyone / signed in |
+| Products | `GET products/` (`?category=`, `?search=`), `GET products/{id}/` | Customer |
+| Orders | `POST orders/` (`Idempotency-Key` header), `GET orders/`, `GET orders/{id}/`, `GET orders/{id}/bill/` | Customer, own orders only |
+| Catalog | `admin/ingredients/`, `admin/bakery-items/` (GET, POST, PATCH), `PUT admin/bakery-items/{id}/recipe/`, `POST .../{id}/deactivate/`, `DELETE admin/bakery-items/{id}/` | Admin |
+| Inventory | `POST admin/bakery-items/{id}/stock/`, `POST admin/ingredients/{id}/stock/`, `GET admin/inventory/`, `GET admin/inventory/movements/` | Admin |
+| Discounts | `admin/discount-rules/` (GET, POST, PATCH, DELETE) | Admin |
+| Orders (admin) | `GET admin/orders/` (`?customer=`, `?date_from=`, `?date_to=`), `GET admin/orders/{id}/` | Admin |
+| Health | `GET /healthz/` | Anyone |
+
+### Examples
+
+```bash
+API=http://localhost:8000/api/v1
+
+# Customer: register, then log in
+curl -s -X POST $API/auth/register/ -H 'Content-Type: application/json' \
+  -d '{"username": "ana", "email": "ana@example.com", "password": "a-long-enough-pass-1"}'
+
+TOKEN=$(curl -s -X POST $API/auth/token/ -H 'Content-Type: application/json' \
+  -d '{"username": "ana", "password": "a-long-enough-pass-1"}' | python3 -c 'import sys, json; print(json.load(sys.stdin)["access"])')
+
+# Customer: products, then an order (6 cupcakes get the 10% rule)
+curl -s $API/products/ -H "Authorization: Bearer $TOKEN"
+curl -s -X POST $API/orders/ -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: order-001' -d '{"items": [{"bakery_item": 1, "quantity": 6}]}'
+curl -s $API/orders/ -H "Authorization: Bearer $TOKEN"
+
+ADMIN=$(curl -s -X POST $API/auth/token/ -H 'Content-Type: application/json' \
+  -d '{"username": "demo_admin", "password": "demo-pass-12345"}' | python3 -c 'import sys, json; print(json.load(sys.stdin)["access"])')
+
+# Admin: create an ingredient and an item with a recipe totalling 100.00
+curl -s -X POST $API/admin/ingredients/ -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+  -d '{"name": "Milk", "unit": "ml", "cost_per_unit": "0.0600"}'
+curl -s -X POST $API/admin/bakery-items/ -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+  -d '{"name": "Milk Bun", "category": "bread", "batch_size": "1000", "units_per_batch": 20, "selling_price": "25.00",
+       "recipe": [{"ingredient": 1, "percentage": "70.00"}, {"ingredient": 2, "percentage": "30.00"}]}'
+
+# Admin: restock, then read the stock summary and ledger
+curl -s -X POST $API/admin/bakery-items/1/stock/ -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+  -d '{"delta": "12", "reason": "RESTOCK"}'
+curl -s $API/admin/inventory/ -H "Authorization: Bearer $ADMIN"
+curl -s "$API/admin/inventory/movements/?bakery_item=1" -H "Authorization: Bearer $ADMIN"
+```
+
+Bill example (the order above):
+
+```json
+{"order_id": 1, "customer": "demo_customer", "status": "PLACED",
+ "created_at": "2026-12-05T10:00:00Z", "created_at_local": "2026-12-05T15:30:00+05:30",
+ "lines": [{"index": 0, "bakery_item": 1, "item": "Chocolate Cupcake", "quantity": 6,
+            "unit_price": "45.00", "gross": "270.00", "discount": "27.00",
+            "rule": "Cupcake 10% off (6 or more)", "line_total": "243.00"}],
+ "subtotal": "270.00", "discount_total": "27.00", "grand_total": "243.00"}
+```
+
+Key behaviour: prices come from the server only; the whole order is rejected if any line lacks stock (409 `insufficient_stock`); a replayed `Idempotency-Key` returns the original order (200) and a different payload with the same key is 409; customers never see cost fields; admins see cost and margin per line.
+
+## Postman
+
+Import `postman/bakery.postman_collection.json` and `postman/bakery.local.postman_environment.json`. Run `seed_demo` first, then run the whole collection in order. Login requests store tokens; every request checks its status and error code.
+
+From the command line:
+
+```bash
+npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.postman_environment.json
+```
+
+## Tests and checks
+
+```bash
+python manage.py test --settings=config.settings.test             # all tests (SQLite skips 2 PostgreSQL-only tests)
+coverage run manage.py test --settings=config.settings.test && coverage report
+ruff check .
+python manage.py makemigrations --check --dry-run
+scripts/test_report.sh <name>                                      # all of the above into test-results/<name>.log (git-ignored)
+```
+
+The two concurrency tests need PostgreSQL. They are skipped on SQLite and run with the Docker test command above.
+
+## Configuration
+
+Every variable is listed in [`.env.example`](.env.example) and in `plan/design.md` section 4. Production settings refuse to start without `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, and `DATABASE_URL`.
+
+## Project layout
+
+```
+accounts/    users, registration, JWT login, lockout, permission codes, admin site
+catalog/     ingredients, bakery items, recipes, costing, products, seed_demo
+inventory/   stock ledger and the only service that writes stock
+discounts/   discount rules and the pure discount engine
+orders/      order placement, bills, history, idempotency keys
+common/      error shape, pagination, throttles, per-IP middleware, log redaction, route check
+config/      settings (base, dev, test, prod) and URLs
+scripts/     container entrypoint, test report
+```
+
+## How AI was used
+
+The project was built with Claude as a pair programmer: planning from the assignment document, design, task breakdown, implementation task by task, tests, and live checks. Every change was run against the test suite and, for each task, against a live server with the Postman collection. See [`ai-artifacts/`](ai-artifacts/) for the prompt log, design notes, the list of bugs the tests and live runs caught, and the demo script.
