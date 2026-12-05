@@ -42,3 +42,5 @@ class RegisterThrottle(SafeIPThrottle):
     scope = "register"
 
 
+class OrderThrottle(SafeUserThrottle):
+    scope = "orders"
