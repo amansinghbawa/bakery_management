@@ -1,0 +1,47 @@
+# Development: docker compose up -d --build
+# Production:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Values come from .env (copy .env.example). No secrets live in this file.
+name: bakery
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://${POSTGRES_USER:?set in .env}:${POSTGRES_PASSWORD:?set in .env}@db:5432/${POSTGRES_DB:?set in .env}
+
+x-app: &app
+  build:
+    context: .
+    args:
+      INSTALL_DEV: ${INSTALL_DEV:-false}
+  image: bakery-web:local
+  env_file: .env
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *app
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "1"   # only web migrates, so migrations run once per start
+    ports:
+      - "8000:8000"
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    # No published port: reachable only inside the Compose network.
+
+volumes:
+  pgdata:
