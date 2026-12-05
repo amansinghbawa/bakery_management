@@ -1,0 +1,28 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Django and build output
+db.sqlite3
+staticfiles/
+media/
+
+# Tooling reports
+.ruff_cache/
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Assignment file (kept local, not part of the repo)
+*.docx
