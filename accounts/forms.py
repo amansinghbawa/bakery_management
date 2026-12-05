@@ -20,7 +20,9 @@ class LockoutAuthenticationForm(AdminAuthenticationForm):
         try:
             cleaned = super().clean()
         except forms.ValidationError:
-            if user is not None:
+            # user_cache is set when the password was right but the account is not
+            # allowed in (not staff, inactive). Only a wrong password counts as a failure.
+            if user is not None and self.user_cache is None:
                 record_failure(user.pk)
             raise
         if user is not None:
