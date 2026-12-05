@@ -1,4 +1,5 @@
 """One error shape for every response: {"error": {"code", "message", "details"}}."""
+
 import logging
 
 from django.http import JsonResponse
@@ -32,11 +33,17 @@ def api_exception_handler(exc, context):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+    detail = response.data.get("detail") if isinstance(response.data, dict) else None
     code = CODE_BY_STATUS.get(response.status_code, "error")
+    # Permission classes can set a specific code, such as email_not_verified.
+    custom = getattr(detail, "code", None)
+    is_custom = custom not in (None, "permission_denied")
+    if response.status_code == status.HTTP_403_FORBIDDEN and is_custom:
+        code = custom
+
     if response.status_code == status.HTTP_400_BAD_REQUEST:
         message, details = "Request validation failed.", response.data
     else:
-        detail = response.data.get("detail") if isinstance(response.data, dict) else None
         message, details = str(detail or "Request failed."), None
 
     response.data = error_body(code, message, details)
@@ -48,6 +55,4 @@ def not_found_view(request, exception=None):
 
 
 def server_error_view(request):
-    return JsonResponse(
-        error_body("server_error", "An unexpected error occurred."), status=500
-    )
+    return JsonResponse(error_body("server_error", "An unexpected error occurred."), status=500)

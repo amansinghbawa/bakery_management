@@ -56,7 +56,8 @@ bakery/
 ├── common/
 │   ├── exceptions.py        # custom DRF exception handler and error codes
 │   ├── pagination.py        # StandardPagination (page size 20, max 100)
-│   ├── throttles.py         # named throttle scopes
+│   ├── middleware.py        # IPRateLimitMiddleware (per-IP limit, runs before auth)
+│   ├── throttles.py         # DRF throttles: login, register, user, email_resend (Redis + local fallback)
 │   ├── decimals.py          # quantize helpers, ROUND_HALF_UP
 │   ├── health.py            # /healthz/ view
 │   ├── allowlist.py         # client_ip(), is_internal(), trusted proxy handling
@@ -66,7 +67,8 @@ bakery/
 │   ├── permissions.py       # permission codes, ROLE_BUNDLES, has_codes(), HasCodes
 │   ├── serializers.py       # RegisterSerializer, UserSerializer (role read-only)
 │   ├── email.py             # verification token, send_verification_email()
-│   ├── throttles.py         # EmailResendThrottle, auth throttle with fail-closed policy
+│   ├── lockout.py           # DB-backed lockout: record_failure, record_success, is_locked
+│   ├── tests/               # API, service, and permission tests (T2-xx)
 │   ├── views.py             # register, verify-email, resend, me
 │   └── admin.py
 ├── catalog/
@@ -281,12 +283,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_PAGINATION_CLASS": "common.pagination.StandardPagination",
     "PAGE_SIZE": 20,
-    "DEFAULT_THROTTLE_CLASSES": (
-        "common.throttles.SafeIPThrottle",
-        "common.throttles.SafeUserThrottle",
-    ),
-    "DEFAULT_THROTTLE_RATES": {"ip": "300/min", "user": "300/min",
-                               "login": "5/min", "register": "5/hour",
+    # The ip limit is middleware (common.middleware.IPRateLimitMiddleware), not a DRF class.
+    "DEFAULT_THROTTLE_CLASSES": ("common.throttles.SafeUserThrottle",),
+    "DEFAULT_THROTTLE_RATES": {"user": "300/min", "login": "5/min", "register": "5/hour",
                                "orders": "30/min", "email_resend": "3/hour"},
     "EXCEPTION_HANDLER": "common.exceptions.api_exception_handler",
 }
@@ -346,6 +345,8 @@ def send_verification_email(user) -> None:
     )
 ```
 
+**Mail outages.** Sending is synchronous. If the mail server is down or slow (`EMAIL_TIMEOUT`, 10 s), the error is logged with the email kind and user ID, and the request still succeeds. The user can use resend. Message bodies are never logged, because they can hold a token.
+
 The token is stateless. Its signature covers only the user ID, and it expires by age. Replaying it is harmless, because verification is idempotent, so no token table is needed.
 
 **Unverified accounts** hold the `UNVERIFIED` bundle, which contains only `users.view_self`. Order endpoints return 403 with code `email_not_verified`. See section 6.
@@ -378,7 +379,7 @@ EMAIL_VERIFY_HOURS = env_int("EMAIL_VERIFY_HOURS", 24)
 | `user` | 300/min | user ID | authenticated requests | Yes |
 | `orders` | 30/min | user ID | order placement | Yes |
 
-**Per-IP limits.** `ip` runs on every request before authentication, so invalid-token floods are limited too. It stops one source from spreading requests across many accounts, which per-account limits cannot catch. `login` and `register` are tighter per-IP limits for credential stuffing and sign-up abuse.
+**Per-IP limits.** `ip` is a middleware (`common/middleware.py`) that runs on every request before authentication, so invalid-token floods are limited too. It stops one source from spreading requests across many accounts, which per-account limits cannot catch. `login` and `register` are tighter per-IP limits for credential stuffing and sign-up abuse.
 
 **NAT trade-off.** Offices and mobile carriers share one IP address. `ip` is set high for this reason. `login` is the limit most likely to affect shared addresses. Account lockout (5.4) covers the opposite pattern: many attempts against one account from many IPs.
 
@@ -416,7 +417,7 @@ class SafeIPThrottle(SafeThrottleMixin, SimpleRateThrottle):
 class SafeUserThrottle(SafeThrottleMixin, UserRateThrottle):
     pass
 
-# Added to the default classes on the login and registration views.
+# Set on the login, register and resend views (throttle_classes).
 class LoginThrottle(SafeIPThrottle):
     scope = "login"
 
@@ -563,9 +564,9 @@ Permissions are codes, and roles map to sets of codes. Views declare the codes e
 
 ```python
 # accounts/permissions.py
-from enum import StrEnum
+from enum import Enum  # Python 3.10: no StrEnum
 
-class Code(StrEnum):
+class Code(str, Enum):
     PRODUCTS_VIEW_ACTIVE = "products.view_active"
     CATALOG_MANAGE = "catalog.manage"
     INVENTORY_VIEW = "inventory.view"
