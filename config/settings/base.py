@@ -85,6 +85,8 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 BUSINESS_TIMEZONE = env("BUSINESS_TIMEZONE", default="Asia/Kolkata")
+# Items and ingredients at or below this stock are flagged in the inventory summary.
+INVENTORY_LOW_STOCK_THRESHOLD = env.int("INVENTORY_LOW_STOCK_THRESHOLD", default=10)
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
