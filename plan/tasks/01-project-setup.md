@@ -1,6 +1,6 @@
 # 01. Project Setup
 
-**Status:** Planned
+**Status:** Implemented, pending review (1.11 open)
 
 **Goal:** a runnable Django project with settings split by environment, DRF defaults, the common error shape, pagination, and a health check.
 
@@ -26,6 +26,15 @@
 - `python manage.py check` passes with both `dev` and `prod` settings.
 - `python manage.py runserver` starts, and `/healthz/` returns 200.
 - `python manage.py test` runs (an empty suite is acceptable at this stage).
+
+## Notes from implementation
+
+- No domain apps here. `accounts.User` and `AUTH_USER_MODEL` arrive together with the `accounts` app in task 02 (migrations `0001` and `0002`), before any database is created.
+- `whitenoise` was added so the admin serves its static files in containers.
+- `/healthz/` is exempt from HTTPS redirect in prod, so container health checks over plain HTTP succeed.
+- Unknown URLs and unhandled errors return the common JSON shape through `handler404` and `handler500`.
+- Current tests: 10, all passing (`python manage.py test`). Ruff is clean.
+- Open: 1.11 (removing the PyCharm `main.py`) is waiting for confirmation.
 
 ## Test cases
 
