@@ -6,8 +6,8 @@ Each task maps to a branch and a milestone in `plan.md` (section 10). Design det
 
 | # | Task | Depends on | Branch | Status |
 |---|---|---|---|---|
-| 01 | [Project setup](01-project-setup.md) | none | `chore/bootstrap` | Not started |
-| 02 | [User auth](02-user-auth.md) | 01 | `feature/accounts` | Not started |
+| 01 | [Project setup](01-project-setup.md) | none | `chore/bootstrap` | Implemented, pending review |
+| 02 | [User auth](02-user-auth.md) | 01 | `feature/accounts` | Implemented, pending review |
 | 03 | [Catalog](03-catalog.md) | 01, 02 | `feature/catalog` | Not started |
 | 04 | [Inventory](04-inventory.md) | 03 | `feature/inventory` | Not started |
 | 05 | [Orders and discounts](05-orders-and-discounts.md) | 03, 04 | `feature/orders`, `feature/discounts` | Not started |
