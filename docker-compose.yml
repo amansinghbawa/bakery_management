@@ -1,0 +1,78 @@
+# Development: docker compose --profile dev up -d --build   (adds Mailpit)
+# Production:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Values come from .env (copy .env.example). No secrets live in this file.
+name: bakery
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://${POSTGRES_USER:?set in .env}:${POSTGRES_PASSWORD:?set in .env}@db:5432/${POSTGRES_DB:?set in .env}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set in .env}@redis:6379/1
+
+x-app: &app
+  build:
+    context: .
+    args:
+      INSTALL_DEV: ${INSTALL_DEV:-false}
+  image: bakery-web:local
+  env_file: .env
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *app
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "1"   # only web migrates, so migrations run once per start
+    ports:
+      - "8000:8000"
+
+  cron:
+    <<: *app
+    command: ["scripts/cron.sh"]
+    environment:
+      <<: *app-env
+    healthcheck:
+      disable: true
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    # No published port: reachable only inside the Compose network.
+
+  redis:
+    image: redis:7.4-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save '' --appendonly no"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    # No published port: throttle counters stay inside the Compose network.
+
+  mailpit:
+    image: axllent/mailpit:latest   # dev only
+    profiles: ["dev"]
+    ports:
+      - "8025:8025"   # web UI; SMTP 1025 stays internal
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -1,0 +1,17 @@
+# Production overrides. Use with: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Do not pass --profile dev, so Mailpit is not started. Set real SMTP values in .env.
+services:
+  web:
+    build:
+      args:
+        INSTALL_DEV: "false"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      DJANGO_DEBUG: "0"
+  cron:
+    build:
+      args:
+        INSTALL_DEV: "false"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      DJANGO_DEBUG: "0"
