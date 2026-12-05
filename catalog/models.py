@@ -1,0 +1,120 @@
+"""Ingredients, bakery items, and recipes (design.md 3 and 7). Cost is derived, not stored."""
+
+from decimal import Decimal
+
+from django.core.validators import MinValueValidator
+from django.db import models
+
+from catalog.costing import cost_price, margin_percent
+from common.models import TimeStampedModel
+
+ZERO = Decimal("0")
+
+
+class Ingredient(TimeStampedModel):
+    class Unit(models.TextChoices):
+        GRAM = "g", "Gram"
+        MILLILITRE = "ml", "Millilitre"
+        PIECE = "piece", "Piece"
+
+    name = models.CharField(max_length=100, unique=True)
+    unit = models.CharField(max_length=10, choices=Unit.choices, default=Unit.GRAM)
+    # Four places: a gram of flour can cost less than one paisa.
+    cost_per_unit = models.DecimalField(
+        max_digits=12, decimal_places=4, validators=[MinValueValidator(ZERO)]
+    )
+    # Changed only through inventory.services.adjust_stock (task 04), which writes the ledger.
+    stock_quantity = models.DecimalField(max_digits=14, decimal_places=3, default=ZERO)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(cost_per_unit__gte=0), name="ingredient_cost_non_negative"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(stock_quantity__gte=0), name="ingredient_stock_non_negative"
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class BakeryItem(TimeStampedModel):
+    name = models.CharField(max_length=100, unique=True)
+    category = models.CharField(max_length=50, db_index=True)
+    description = models.TextField(blank=True)
+    # Batch size is in the ingredients' unit (grams for most recipes).
+    batch_size = models.DecimalField(
+        max_digits=10, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))]
+    )
+    units_per_batch = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    selling_price = models.DecimalField(
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(ZERO)]
+    )
+    # Changed only through inventory.services.adjust_stock (task 04) and order placement.
+    stock_quantity = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(selling_price__gte=0), name="item_price_non_negative"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(stock_quantity__gte=0), name="item_stock_non_negative"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(units_per_batch__gt=0), name="item_units_per_batch_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(batch_size__gt=0), name="item_batch_size_positive"
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def recipe_cost_lines(self):
+        """(cost_per_unit, percentage) pairs. Uses prefetched lines when available."""
+        return [
+            (line.ingredient.cost_per_unit, line.percentage) for line in self.recipe_lines.all()
+        ]
+
+    @property
+    def cost_price(self) -> Decimal:
+        return cost_price(self.recipe_cost_lines(), self.batch_size, self.units_per_batch)
+
+    @property
+    def margin_percent(self) -> Decimal:
+        return margin_percent(self.selling_price, self.cost_price)
+
+
+class RecipeLine(models.Model):
+    bakery_item = models.ForeignKey(
+        BakeryItem, on_delete=models.CASCADE, related_name="recipe_lines"
+    )
+    ingredient = models.ForeignKey(
+        Ingredient, on_delete=models.PROTECT, related_name="recipe_lines"
+    )
+    percentage = models.DecimalField(
+        max_digits=5, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
+    )
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["bakery_item", "ingredient"], name="recipe_line_unique_ingredient"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(percentage__gt=0, percentage__lte=100),
+                name="recipe_line_percentage_range",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.bakery_item} / {self.ingredient}: {self.percentage}%"
