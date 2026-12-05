@@ -3,18 +3,18 @@
 **Goal:** the discount engine, order placement with locking and idempotency, cost and price snapshots, bills, customer order history, and admin order views.
 
 **Depends on:** 03, 04
-**Branches:** `feature/discounts`, then `feature/orders`
+**Branch:** `feature/orders` (discounts are the first commits on this branch; no separate `feature/discounts` branch)
 
 ## Subtasks
 
-### Discounts (`feature/discounts`)
+### Discounts
 
-- [ ] 5.1 `DiscountRule` model: name, active flag, type (`PERCENT`, `FIXED`), value, target (`ALL`, `CATEGORY`, `ITEM`), `min_quantity`, `min_order_total`, `valid_from`, `valid_until`, `priority`.
-- [ ] 5.2 `discounts/engine.py: compute_discounts()` (pure). Rules as in `design.md` section 8.
-- [ ] 5.3 `business_today()` and `is_valid_on()` in `BUSINESS_TIMEZONE`.
-- [ ] 5.4 Admin CRUD for rules: `/admin/discount-rules/` (`discounts.manage`).
+- [x] 5.1 `DiscountRule` model: name, active flag, type (`PERCENT`, `FIXED`), value, target (`ALL`, `CATEGORY`, `ITEM`), `min_quantity`, `min_order_total`, `valid_from`, `valid_until`, `priority`.
+- [x] 5.2 `discounts/engine.py: compute_discounts()` (pure). Rules as in `design.md` section 8.
+- [x] 5.3 `business_today()` and `is_valid_on()` in `BUSINESS_TIMEZONE`.
+- [x] 5.4 Admin CRUD for rules: `/admin/discount-rules/` (`discounts.manage`).
 
-### Orders (`feature/orders`)
+### Orders
 
 - [x] 5.5 `Order` model: customer, status, idempotency key with `request_hash`, subtotal, discount total, grand total, total cost. `OrderLine` model: item (PROTECT), quantity 1 to 100, unit price, line discount, rule name, unit cost, line cost, line total.
 - [x] 5.6 Indexes from `design.md` section 3.
@@ -79,10 +79,22 @@
 | T5-35 | api | Rule renamed after the order | Old bill shows the snapshot name |
 | T5-36 | api | Customer `POST /admin/discount-rules/` | 403 |
 
+## Notes
+
+- Tests T5-01 to T5-36 are in `discounts/tests/` and `orders/tests/`. T5-23 (parallel identical requests) runs only on PostgreSQL; it is skipped on SQLite and runs in Docker.
+- Stock is deducted through `inventory.services.deduct_stock` after the items are locked in id order, so `stock_quantity` is still written only by the inventory service. Each line writes one `ORDER` movement linked to the order.
+- A key older than `IDEMPOTENCY_WINDOW_HOURS` (24) is ignored by the pre-check and cleared inside the transaction when it is reused, so no background job is needed.
+- Admins hold every code except `orders.place` (T5-31): they manage the shop but do not buy. `design.md` section 6 is updated.
+- Unknown or inactive items return 400 `validation_error`. Short stock returns 409 `insufficient_stock` with every failing line.
+- `OrderLine` also snapshots `item_name`, so renaming an item does not change old bills.
+- Found while testing: Django ignores `Meta.ordering` on `GROUP BY` queries, so the history view orders explicitly (newest first).
+- `seed_demo` adds "Cupcake 10% off (6 or more)".
+- Postman folders `Discount rules (admin)` and `Orders (customer)`.
+
 ## Review checklist
 
-- [ ] Prices and costs come from the server only.
-- [ ] Stock changes go through task 04's service.
-- [ ] Customer serializers have no cost fields.
-- [ ] Bills read snapshots and never recalculate.
-- [ ] Locks are taken in id order.
+- [x] Prices and costs come from the server only.
+- [x] Stock changes go through task 04's service.
+- [x] Customer serializers have no cost fields.
+- [x] Bills read snapshots and never recalculate.
+- [x] Locks are taken in id order.
