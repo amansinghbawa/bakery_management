@@ -14,7 +14,6 @@ __pycache__/
 venv/
 
 # Django and build output
-db.sqlite3
 staticfiles/
 media/
 
@@ -26,3 +25,18 @@ htmlcov/
 
 # Assignment file (kept local, not part of the repo)
 *.docx
+
+# Logs and local scratch
+*.log
+*.sqlite3
+.dev-admin-credentials
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Postman: personal environments with real tokens stay local
+postman/*.private.postman_environment.json
+
+# Node tooling (newman for running the Postman collection)
+node_modules/
