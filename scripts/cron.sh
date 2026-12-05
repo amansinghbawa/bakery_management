@@ -7,10 +7,7 @@ RUN_AT="${CRON_UTC_TIME:-21:30}"
 run_cleanup() {
     echo "cleanup start $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     python manage.py flushexpiredtokens || return 1
-    # Added by task 05; skipped until the command exists.
-    if python manage.py help expire_idempotency_keys >/dev/null 2>&1; then
-        python manage.py expire_idempotency_keys || return 1
-    fi
+    python manage.py expire_idempotency_keys || return 1
     echo "cleanup done"
 }
 

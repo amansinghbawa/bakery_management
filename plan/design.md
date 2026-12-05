@@ -259,6 +259,7 @@ All configuration comes from environment variables. Nothing secret is committed.
 | `APP_BASE_URL` | `http://localhost:8000` | yes | links in emails |
 | `EMAIL_VERIFY_HOURS` | `24` | optional | verification link lifetime |
 | `IDEMPOTENCY_WINDOW_HOURS` | `24` | optional | idempotency key lifetime |
+| `INVENTORY_LOW_STOCK_THRESHOLD` | `10` | optional | low-stock flag in the inventory summary |
 | `LOGIN_LOCK_THRESHOLD` / `LOGIN_LOCK_MINUTES` | `5` / `15` | optional | account lockout |
 | `BUSINESS_TIMEZONE` | `Asia/Kolkata` | yes | discount date rules |
 | `INTERNAL_NETWORK_CIDRS` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | optional | throttle allowlist |

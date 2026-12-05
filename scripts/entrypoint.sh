@@ -28,10 +28,12 @@ fi
 if [ "${1:-}" = "gunicorn" ]; then
     shift
     # Trust X-Forwarded-* headers only from the configured proxies (design.md 5.2).
+    # The access log uses the path without the query string, so verification tokens are not logged.
     exec gunicorn config.wsgi:application \
         --bind 0.0.0.0:8000 \
         --workers "${GUNICORN_WORKERS:-3}" \
         --access-logfile - \
+        --access-logformat '%(h)s %(t)s "%(m)s %(U)s %(H)s" %(s)s %(B)s %(L)ss' \
         ${TRUSTED_PROXY_CIDRS:+--forwarded-allow-ips "$TRUSTED_PROXY_CIDRS"} \
         "$@"
 fi
