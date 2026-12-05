@@ -8,7 +8,7 @@
 ## Subtasks
 
 - [ ] 9.1 `README.md`: local setup, Docker setup, environment variables, API examples for each role, test commands, scan commands, and a "How AI was used" section linking to `ai-artifacts/`.
-- [ ] 9.2 `postman/bakery.postman_collection.json`: folders for auth, products, orders, admin, and error cases. Variables for base URL and tokens. Test scripts that store tokens and check status codes.
+- [ ] 9.2 Finalise `postman/bakery.postman_collection.json`. Tasks 02 to 07 each add their folder as they land (auth, products, inventory, orders, admin, error cases). Check folder order, descriptions, and that a full run passes.
 - [ ] 9.3 Optional: OpenAPI schema at `/api/schema/` (drf-spectacular).
 - [ ] 9.4 `ai-artifacts/`: `README.md`, `prompt-log.md` with one entry per significant prompt, `design-notes/`, and `reviews/`.
 - [ ] 9.5 Final `plan.md` pass: decisions match the code, and the traceability table is accurate.
