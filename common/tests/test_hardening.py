@@ -179,6 +179,18 @@ class LoggingHygieneTests(APITestCase):  # T7-04
             with self.subTest(text=text):
                 self.assertNotIn(secret, redact(text))
 
+    def test_dev_server_request_log_is_redacted(self):
+        logger = logging.getLogger("django.server")
+        stream = StringIO()
+        handler = logger.handlers[0]
+        original, handler.stream = handler.stream, stream
+        try:
+            logger.info('"GET /api/v1/products/?token=1%3Aabc%3Axyz HTTP/1.1" 200 28')
+        finally:
+            handler.stream = original
+        self.assertNotIn("1%3Aabc%3Axyz", stream.getvalue())
+        self.assertIn("[REDACTED]", stream.getvalue())
+
     def test_console_handler_has_the_filter(self):
         handlers = logging.getLogger().handlers
         self.assertTrue(
