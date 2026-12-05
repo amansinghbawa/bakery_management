@@ -121,7 +121,7 @@ Key behaviour: prices come from the server only; the whole order is rejected if 
 
 ## Postman
 
-Import `postman/bakery.postman_collection.json` and `postman/bakery.local.postman_environment.json`. Run `seed_demo` first, then run the whole collection in order. Login requests store tokens; every request checks its status and error code.
+Import `postman/bakery.postman_collection.json` and `postman/bakery.local.postman_environment.json`. Run `seed_demo` first, then run the whole collection in order. It has 41 requests and 74 assertions. Login requests store tokens; every request checks its status and error code.
 
 From the command line:
 
