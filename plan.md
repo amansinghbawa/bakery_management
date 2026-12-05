@@ -168,6 +168,63 @@ These are built into the milestones in section 10, not added later.
 - `pip-audit` and `bandit` run in CI and locally, as documented in the README.
 - `requirements.txt` pins exact versions.
 
+**Grouped permissions by role**
+
+Permissions are named codes grouped into bundles, and each role is assigned a bundle. Each view declares the codes it needs, and one function checks them, so changing access means editing one file (`accounts/permissions.py`).
+
+Permission codes:
+
+| Group | Code | Meaning |
+|---|---|---|
+| Products | `products.view_active` | See active items with selling price and availability (no cost data) |
+| Catalog | `catalog.manage` | Create and edit ingredients, items, and recipes; includes cost data |
+| Inventory | `inventory.view` | See stock levels and the low-stock summary |
+| Inventory | `inventory.adjust` | Restock or adjust stock (writes a ledger row) |
+| Inventory | `inventory.view_ledger` | Read stock movement history |
+| Discounts | `discounts.manage` | Create, edit, and delete discount rules |
+| Orders | `orders.place` | Place an order and receive a bill |
+| Orders | `orders.view_own` | See own orders and bills |
+| Orders | `orders.view_all` | Read any customer's orders and bills (read-only) |
+| Users | `users.view_self` | Read and update own profile (never role) |
+| Users | `users.manage` | List, view, and deactivate users; role changes stay in Django Admin for superusers |
+| Reports | `reports.view_sales` | Best-seller and sales reports |
+| Django Admin | `admin_site.access` | Log in to the Django Admin site |
+
+Role bundles:
+
+| Role | Codes |
+|---|---|
+| CUSTOMER | `products.view_active`, `orders.place`, `orders.view_own`, `users.view_self` |
+| ADMIN | All codes above |
+
+Admins manage the business and do not place customer orders, so `orders.place` stays with customers only.
+
+Endpoint to code mapping and expected results:
+
+| Endpoint | Required code | Anonymous | Customer | Admin |
+|---|---|---|---|---|
+| `GET /products/` | `products.view_active` | 401 | 200 (no cost fields) | 403 (use admin endpoints) |
+| `POST /orders/` | `orders.place` | 401 | 201 | 403 |
+| `GET /orders/` and `GET /orders/{id}/` | `orders.view_own` | 401 | 200 own, 404 others | 403 |
+| `GET /admin/orders/` | `orders.view_all` | 401 | 403 | 200 |
+| `POST /admin/bakery-items/` | `catalog.manage` | 401 | 403 | 201 |
+| `GET /admin/inventory/` | `inventory.view` | 401 | 403 | 200 |
+| `POST /admin/bakery-items/{id}/stock/` | `inventory.adjust` | 401 | 403 | 200 |
+| `GET /admin/inventory/movements/` | `inventory.view_ledger` | 401 | 403 | 200 |
+| `PATCH /admin/discount-rules/{id}/` | `discounts.manage` | 401 | 403 | 200 |
+| `GET /admin/reports/best-sellers/` | `reports.view_sales` | 401 | 403 | 200 |
+| `GET /auth/me/` (profile) | `users.view_self` | 401 | 200 | 200 |
+
+Access rules:
+1. **Default deny.** A view with no declared codes is refused. A test fails if any registered route lacks a declaration.
+2. **Customers never receive** `catalog.manage`, any `inventory.*` code, `discounts.manage`, `orders.view_all`, `users.manage`, `reports.view_sales`, or `admin_site.access`. This is enforced in the bundle definitions and covered by tests.
+3. **Only superusers change roles**, in Django Admin. The API never accepts a role from a client.
+4. **Field-level control.** Cost price and ingredient data are returned only to holders of `catalog.manage`. The customer product serializer omits them.
+5. **Ownership beats role.** A customer who holds `orders.view_own` still gets 404 for another customer's order, as in section 4.5.
+6. **Django Admin.** Access requires `admin_site.access` and `is_staff`. Per-model permissions use Django's own permission system, with groups generated from the same bundle file so the two systems cannot drift apart.
+
+Future option (not in phase 1): split ADMIN into staff sub-groups such as Catalog Manager, Inventory Clerk, and read-only Auditor. Each sub-group would hold a subset of the admin codes. The code structure already supports this, because checks use codes, not role names.
+
 ## 6. Scalability Measures
 
 **Built now (small cost, real benefit)**
@@ -199,6 +256,7 @@ Base path: `/api/v1/`
 - `POST /auth/token/`: obtain access and refresh tokens.
 - `POST /auth/token/refresh/`: rotates the refresh token.
 - `POST /auth/token/blacklist/`: logout.
+- `GET, PATCH /auth/me/`: own profile (`users.view_self`). The role field is never writable.
 
 **Health (public)**
 - `GET /healthz/`
@@ -215,6 +273,7 @@ Base path: `/api/v1/`
 - `GET /admin/inventory/`: summary of all item and ingredient stock, with low-stock flags.
 - `GET /admin/inventory/movements/`: paginated ledger, filterable by item, ingredient, and date.
 - `GET /admin/reports/best-sellers/`: optional, if the best-seller feature is added later.
+- `GET /admin/orders/`: read-only list of all orders (`orders.view_all`), filterable by customer and date.
 
 **Customer (role = CUSTOMER)**
 - `GET /products/`: active items with selling price and stock availability. No cost or ingredient data.
@@ -328,14 +387,14 @@ Branch model: `main` for stable work, feature branches named `feature/<topic>`, 
 | # | Branch | Work | Output |
 |---|---|---|---|
 | 1 | `chore/bootstrap` | Django project, DRF, settings split, `.gitignore`, `.env.example`, `requirements.txt`, first commit | Runnable empty project |
-| 2 | `feature/accounts` | Custom User with role, register (role ignored), JWT with rotation and blacklist, password validators, throttles, `IsAdminRole`, default-deny, auth tests | Auth working and hardened |
+| 2 | `feature/accounts` | Custom User with role, register (role ignored), JWT with rotation and blacklist, password validators, throttles, permission codes and role bundles (`accounts/permissions.py`), default-deny, auth tests | Auth working and hardened |
 | 3 | `feature/catalog` | Ingredient and BakeryItem models, RecipeLine, validation, cost calculation, admin APIs, soft delete with PROTECT | Recipes validated at 100% |
 | 4 | `feature/inventory` | Stock fields and constraints, `InventoryMovement` ledger, adjustment service, inventory summary and movement endpoints | Auditable stock management |
 | 5 | `feature/discounts` | DiscountRule model, pure engine, admin CRUD, unit tests | Discount rules |
 | 6 | `feature/orders` | Order placement with locking, idempotency key, bill endpoint, paginated history with ownership scoping, indexes | Customer ordering |
 | 7 | `feature/django-admin` | `ModelAdmin` configuration, inline recipes, read-only orders and movements, staff and role check, configurable admin URL | Admin panel |
 | 8 | `feature/pagination-and-healthz` | Pagination defaults, `/healthz/`, `select_related` and `assertNumQueries` tests | Scalable reads |
-| 9 | `test/suite-hardening` | Fill gaps across unit, inventory, API, security, and idempotency tests; coverage check | Full test suite |
+| 9 | `test/suite-hardening` | Fill gaps across unit, inventory, API, security, and idempotency tests; permission matrix test that checks every route declares its codes; coverage check | Full test suite |
 | 10 | `chore/docker` | Multi-stage Dockerfile, non-root user, `.dockerignore`, `HEALTHCHECK`, compose with Postgres, entrypoint runs migrations, production settings | Hardened container |
 | 11 | `chore/security-scan` | `bandit` and `pip-audit` configuration, pinned requirements, audit history for prices and recipes | Scans documented and passing |
 | 12 | `docs/readme-postman` | README with setup, API examples, test and scan commands; Postman collection; `ai-artifacts/` | Documentation |
@@ -357,7 +416,7 @@ This table checks each item in the assignment against the plan.
 | Customer lists products | Section 7 `/products/`; milestone 6 |
 | Customer places order and receives bill | Sections 4.2, 7; milestone 6 |
 | Customer views own order history | Sections 4.5, 7 (ownership scoping); milestone 6 |
-| Token-based auth with role-based permissions | Sections 4.5, 5; milestone 2 |
+| Token-based auth with role-based permissions | Sections 4.5, 5 (grouped permissions); milestone 2 |
 | Customers cannot access admin APIs | Sections 4.5, 9 (access control tests) |
 | Django Admin configured for master data | Section 4.8; milestone 7 |
 | Docker setup | Sections 2, 5 (container hardening); milestone 10 |
