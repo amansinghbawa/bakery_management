@@ -8,6 +8,7 @@ from django.db import transaction
 
 from accounts.models import User
 from catalog.models import BakeryItem, Ingredient, RecipeLine
+from inventory.services import adjust_stock
 
 INGREDIENTS = [
     ("Flour", "g", "0.0400"),
@@ -59,9 +60,13 @@ class Command(BaseCommand):
 
         ingredients = {}
         for name, unit, cost in INGREDIENTS:
-            ingredients[name], _ = Ingredient.objects.get_or_create(
+            ingredients[name], created = Ingredient.objects.get_or_create(
                 name=name, defaults={"unit": unit, "cost_per_unit": Decimal(cost)}
             )
+            if created:
+                adjust_stock(
+                    target=ingredients[name], delta=5000, reason="RESTOCK", note="seed_demo"
+                )
         for name, category, batch, units, price, stock, recipe in ITEMS:
             item, created = BakeryItem.objects.get_or_create(
                 name=name,
@@ -70,7 +75,6 @@ class Command(BaseCommand):
                     "batch_size": Decimal(batch),
                     "units_per_batch": units,
                     "selling_price": Decimal(price),
-                    "stock_quantity": stock,
                 },
             )
             if created:
@@ -78,6 +82,8 @@ class Command(BaseCommand):
                     RecipeLine(bakery_item=item, ingredient=ingredients[i], percentage=Decimal(p))
                     for i, p in recipe
                 )
+                # Opening stock goes through the ledger like any other change.
+                adjust_stock(target=item, delta=stock, reason="RESTOCK", note="seed_demo")
         self.stdout.write(self.style.SUCCESS("Demo data ready: demo_admin, demo_customer."))
 
     def _user(self, username, password, **fields):
