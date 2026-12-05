@@ -14,6 +14,9 @@ ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 if not ALLOWED_HOSTS:
     raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be set in production.")
 
+# The admin is not served at /admin/ in production. Set DJANGO_ADMIN_PATH to change the path.
+ADMIN_PATH = env("DJANGO_ADMIN_PATH", default="staff-console/")
+
 # No default: a missing DATABASE_URL raises ImproperlyConfigured.
 DATABASES = {"default": env.db("DATABASE_URL")}
 DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=60)
