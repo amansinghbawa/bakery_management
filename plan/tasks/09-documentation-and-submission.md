@@ -39,7 +39,7 @@
 - T9-02 (Docker steps) needs a machine with Docker.
 - T9-03: 41 requests, 74 assertions, 0 failed.
 - T9-05: no `.env`, `.idea`, `*.docx`, or `db.sqlite3` is tracked. Every task branch has its own commits; the branches are stacked so the last one holds the whole project.
-- T9-06: `ai-artifacts/prompt-log.md` has 14 entries covering every task.
+- T9-06: `ai-artifacts/prompt-log.md` has 20 entries covering every task.
 - 9.6: the submission commit is tagged `submission-v1` (local tag; push it with the branches).
 - `requirement.md` and `concepts.md` were added to the repository here.
 - Task 01 item 1.11 (PyCharm `main.py`): the file was never committed, so the repository is clean; it is still in the local working copy.
