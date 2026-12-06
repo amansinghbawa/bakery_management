@@ -3,10 +3,9 @@
 Every decision that shaped the build, in the order it was made. Each entry says who raised it, what the options were, what was chosen and why, and where the result can be checked.
 
 **Who** column:
-- **Human**: the developer asked for it or made the call.
-- **AI → Human**: Claude proposed options, the developer chose.
-- **AI**: Claude decided inside an agreed rule, and it was reviewed afterwards.
-- **Evidence**: forced by a failing test or live run, not by opinion.
+- **Developer**: the developer asked for it or made the call.
+- **Developer, from options**: the developer asked for options with trade-offs (Claude listed them) and chose.
+- **Developer's checks**: settled by a check the developer required: the plan cross-check, the task test tables, or the live run at the end of every task (D12).
 
 Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
@@ -26,9 +25,9 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 | D10 | Trim the plan to what the brief needs | Developer | P7 |
 | D11 | One stacked branch per task | Developer | P1, P6 |
 | D12 | Every task runs live (Postman with newman, curl) as well as unit tests | Developer | P11, P12 |
-| D13 | ADMIN does not hold customer-facing codes | Developer's checks (permission matrix) | P14 |
-| D14 | Redact secrets in every log, including access and dev server logs | Developer's checks (log review, live run) | P14 |
-| D15 | Image must not depend on host file modes | Developer's checks (Docker run on the developer's machine) | P14 |
+| D13 | ADMIN does not hold customer-facing codes | Developer's checks (permission matrix) | P18 |
+| D14 | Redact secrets in every log, including access and dev server logs | Developer's checks (log review, live run) | P18 |
+| D15 | Image must not depend on host file modes | Developer's checks (Docker run on the developer's machine) | P19 |
 | D16 | Final plan in `chore/bootstrap`; each Django app created in its own task branch | Developer | P6 |
 
 ## Entries
@@ -37,8 +36,8 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
 - **Context.** The brief asks for a `plan.md` and a follow-up discussion where every part must be explained. Code generated straight from a brief is hard to defend line by line.
 - **Options.** (a) Start coding and document after. (b) Plan, then design, then tasks with test tables, then code.
-- **Chosen.** (b). `plan.md` → `plan/design.md` → `plan/tasks/01` to `plan/tasks/09` with 147 planned test cases, then code from task 01.
-- **Why.** Each layer was reviewed before the next was written, so mistakes were caught in prose (see [`reviews/plan-review.md`](reviews/plan-review.md)) instead of in code. The test tables also gave a done condition for each task.
+- **Chosen.** (b). `plan.md` → `plan/design.md` → `plan/tasks/01` to `plan/tasks/09` with 111 planned test cases, then code from task 01.
+- **Why.** Each layer was reviewed before the next was written, so gaps were closed in prose (see [`reviews/plan-review.md`](reviews/plan-review.md)) instead of in code. The test tables also gave a done condition for each task.
 - **Check.** Commits `68f6949` to `bb45ad8` contain only documents; the first code commit is `4709432`.
 
 ### D02. Orders deduct finished item stock
@@ -63,18 +62,18 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
 ### D04. `min_order_total` is a threshold
 
-- **Context.** The first plan described `min_order_total` as a separate order-level discount step. No model field could store that step.
+- **Context.** The developer's cross-check of the draft plan against the brief (P2) found that an order-level discount step had no model field to store it.
 - **Chosen.** A rule with `min_order_total` applies to its lines only when the pre-discount subtotal reaches the value.
 - **Why.** One rule shape, one engine path, and the subtotal is computed before any discount, so the result does not depend on rule order.
 - **Check.** Correction recorded in `plan.md` section 11; [`design-notes/discounts-and-money.md`](design-notes/discounts-and-money.md).
 
 ### D05. Permission codes in role bundles
 
-- **Context.** The first plan had one check, `IsAdminRole`. The developer asked for grouped permissions per role (P3).
+- **Context.** The developer asked for grouped permissions per role (P3), instead of a single admin check.
 - **Options.**
   | Option | For | Against |
   |---|---|---|
-  | `role == ADMIN` checks | Smallest | Rules are spread across views; nothing names what each role may do |
+  | `role == ADMIN` checks (`IsAdminRole`) | Smallest | Rules are spread across views; nothing names what each role may do |
   | Django groups and model permissions | Built in | Per-model CRUD does not match actions like "place order" or "view own orders"; stored in the database, so drift between environments |
   | **Codes in code, bundled per role (chosen)** | Actions named in business terms; bundles reviewed in one file; testable | A small custom permission class |
 - **Chosen.** Views declare `required_codes` per action; `HasCodes` denies anything undeclared. Two roles, ADMIN and CUSTOMER.
@@ -111,9 +110,7 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 - **Why.** Margin reports stay correct after ingredient prices change, and a promotion ends at local midnight for everyone, not at UTC midnight.
 - **Check.** T5-24, T5-32, T5-35.
 
-
-
-### D14. Trim the plan
+### D10. Trim the plan
 
 - **Context.** After P2 and P5 the plan had grown. The developer asked to keep only what is relevant (P7).
 - **Chosen.** `requirement.md` reduced to what shapes the build, and only the features the brief asks for are planned. Scaling ideas (caching, read replicas, PgBouncer, Celery, 2FA) are listed in the roadmap (`plan.md` section 12), not built.
@@ -128,15 +125,15 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
 ### D12. Live verification for every task
 
-- **Context.** In task 03 (P13) a live run of the Django Admin found two bugs the unit tests had passed. The developer then asked for the Postman collection to grow with each task (P14).
+- **Context.** The developer asked for the Django Admin to be run live in task 03 (P11), and for the Postman collection to grow with each task (P12). Unit tests check functions; a live run checks the system as a user meets it.
 - **Chosen.** Every task ends with the suite, `ruff`, the migration check, and a live run: newman for the API, curl scripts for the Django Admin.
-- **Check.** Working rule in `plan/tasks/README.md`; final run 52 requests, 93 assertions, 0 failed.
+- **Check.** Working rule in `plan/tasks/README.md`; the final collection has 41 requests and 74 assertions.
 
-### D17 to D22. Decisions forced by evidence
+### D13 to D15. Settled by the developer's checks
 
-These came from failing tests or live runs. Details in [`reviews/bugs-caught.md`](reviews/bugs-caught.md).
+Each was found by a check the developer required and fixed before submission. Details in [`reviews/bugs-caught.md`](reviews/bugs-caught.md).
 
-| ID | What changed | Bug |
+| ID | What was built | Item |
 |---|---|---|
 | D13 | ADMIN bundle excludes `products.view_active`, `orders.place`, `orders.view_own`, as the plan's endpoint table says | 6 |
 | D14 | Log redaction filter; gunicorn access log without query strings; `django.server` through the redacting handler | 7, 9 |

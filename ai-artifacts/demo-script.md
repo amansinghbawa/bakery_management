@@ -22,7 +22,7 @@ npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.po
 
 Show in Postman: an order of 6 cupcakes (10% rule), the replay with the same `Idempotency-Key` (200, same order), the conflict (409), and the admin order list with cost and margin. Open the Django Admin order page (read-only, margin per line).
 
-## 3. One AI-caused bug a test caught (4 min)
+## 3. How the developer's checks caught an AI mistake (4 min)
 
 Use `ai-artifacts/reviews/bugs-caught.md`, item 4 (history order) or item 10 (container permissions).
 
