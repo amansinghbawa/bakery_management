@@ -7,6 +7,9 @@ from django.db.models import Q
 from catalog.costing import margin_percent
 
 MONEY = {"max_digits": 12, "decimal_places": 2}
+# Most units of one item in an order. The database constraint, the request serializer, and the
+# merge of repeated lines all read this, so they cannot disagree.
+MAX_QTY_PER_LINE = 100
 
 
 class Order(models.Model):
@@ -70,7 +73,8 @@ class OrderLine(models.Model):
         ordering = ["id"]
         constraints = [
             models.CheckConstraint(
-                condition=Q(quantity__gte=1, quantity__lte=100), name="line_quantity_range"
+                condition=Q(quantity__gte=1, quantity__lte=MAX_QTY_PER_LINE),
+                name="line_quantity_range",
             ),
             models.CheckConstraint(
                 condition=Q(unit_cost__gte=0, line_cost__gte=0), name="line_cost_non_negative"

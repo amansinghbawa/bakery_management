@@ -10,7 +10,7 @@ from django.contrib import admin
 from django.test import TestCase
 
 from catalog.models import BakeryItem
-from catalog.tests.factories import make_ingredient, make_item, make_user
+from catalog.tests.factories import make_category, make_ingredient, make_item, make_user
 from inventory.services import adjust_stock
 from orders.services import place_order
 
@@ -23,11 +23,12 @@ class ModelAdminTests(TestCase):
         self.client.force_login(self.boss)
         self.flour = make_ingredient("Flour")
         self.sugar = make_ingredient("Sugar")
+        self.cakes = make_category("cakes")
 
     def item_form(self, lines):
         data = {
             "name": "Admin Cake",
-            "category": "cakes",
+            "category": str(self.cakes.pk),
             "description": "",
             "batch_size": "1000",
             "units_per_batch": "10",

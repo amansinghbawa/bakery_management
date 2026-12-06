@@ -19,7 +19,6 @@
 - [x] 1.8 Configure `BUSINESS_TIMEZONE` and `USE_TZ = True`.
 - [x] 1.9 Add `/healthz/`, which checks database connectivity only.
 - [x] 1.10 Configure `ruff` in `pyproject.toml` or `setup.cfg`.
-- [ ] 1.11 Remove the PyCharm template `main.py`, after confirming with the owner.
 
 ## Acceptance
 
@@ -34,7 +33,6 @@
 - `/healthz/` is exempt from HTTPS redirect in prod, so container health checks over plain HTTP succeed.
 - Unknown URLs and unhandled errors return the common JSON shape through `handler404` and `handler500`.
 - Current tests: 10, all passing (`python manage.py test`). Ruff is clean.
-- Open: 1.11 (removing the PyCharm `main.py`) is waiting for confirmation.
 
 ## Test cases
 

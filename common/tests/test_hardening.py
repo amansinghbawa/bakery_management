@@ -28,6 +28,7 @@ MATRIX = [
     ("GET", "/api/v1/admin/orders/", None, (401, 403, 200)),
     ("POST", "/api/v1/admin/bakery-items/", "item", (401, 403, 201)),
     ("GET", "/api/v1/admin/ingredients/", None, (401, 403, 200)),
+    ("GET", "/api/v1/admin/categories/", None, (401, 403, 200)),
     ("POST", "/api/v1/admin/bakery-items/{item}/stock/", "stock", (401, 403, 200)),
     ("PATCH", "/api/v1/admin/discount-rules/{rule}/", "rule", (401, 403, 200)),
     ("GET", "/api/v1/auth/me/", None, (401, 200, 200)),
@@ -112,7 +113,7 @@ class PaginationTests(APITestCase):  # T7-03
         admin, customer = make_admin(), make_user("cust")
         paths = list_endpoints()
         # Update when adding a list endpoint.
-        self.assertEqual(len(paths), 6, paths)
+        self.assertEqual(len(paths), 7, paths)
         for path in paths:
             self.client.force_authenticate(admin if "/admin/" in path else customer)
             with self.subTest(path=path):

@@ -12,7 +12,7 @@ def rule_inputs(today):
             discount_type=r.discount_type,
             value=r.value,
             applies_to=r.applies_to,
-            category=r.category or None,
+            category_id=r.category_id,
             bakery_item_id=r.bakery_item_id,
             min_quantity=r.min_quantity,
             min_order_total=r.min_order_total,
