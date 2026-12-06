@@ -47,13 +47,15 @@
 | T3-17 | service | Recipe replacement that fails validation | Old recipe intact |
 | T3-19 | api | Duplicate item name | 400, not 500 |
 | T3-20 | api | Anonymous `GET /products/` | 401 |
+| T3-21 | api | Admin saves a recipe that uses a deactivated ingredient | 400; item not created |
 
 ## Notes
 
-- Tests T3-01 to T3-17, T3-19, and T3-20 are in `catalog/tests/` (plus extra cases: rounding, float rejection, filters, read-only stock, deactivate).
+- Tests T3-01 to T3-17 and T3-19 to T3-21 are in `catalog/tests/` (plus extra cases: rounding, float rejection, filters, read-only stock, deactivate).
 - Postman folders `Catalog (admin)` and `Products (customer)`.
 - `seed_demo` creates demo_admin, demo_customer, ingredients, and items for manual and Postman runs. It refuses to run with `DEBUG` off unless `--force`.
 - Item `stock_quantity` is read-only in the catalog API. Task 04 adds the stock endpoint.
+- Found in dev testing: a deactivated ingredient could still be used in a new recipe, because the recipe serializer accepted any ingredient. Recipes are now checked for active ingredients (T3-21).
 - Full `PUT` on an item returns 405. `PUT` is used only for `.../recipe/`.
 - Deleting an item with order lines returns 409 `item_in_use` (protected foreign key, task 05).
 

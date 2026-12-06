@@ -25,3 +25,11 @@ def validate_recipe_percentages(lines):
     total = sum((Decimal(pct) for _, pct in lines), Decimal("0"))
     if total != RECIPE_TOTAL:
         raise ValidationError({"recipe": f"Percentages must total 100.00 (got {total})."})
+
+
+def validate_active_ingredients(ingredients):
+    """A deactivated ingredient is no longer stocked, so a recipe saved now cannot use it."""
+    inactive = sorted(ingredient.name for ingredient in ingredients if not ingredient.is_active)
+    if inactive:
+        names = ", ".join(inactive)
+        raise ValidationError({"recipe": f"Inactive ingredients cannot be used: {names}."})

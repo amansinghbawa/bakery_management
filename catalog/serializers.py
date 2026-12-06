@@ -2,7 +2,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from catalog.models import BakeryItem, Ingredient, RecipeLine
-from catalog.validators import validate_recipe_percentages
+from catalog.validators import validate_active_ingredients, validate_recipe_percentages
 
 
 class IngredientSerializer(serializers.ModelSerializer):
@@ -23,6 +23,7 @@ class RecipeLineSerializer(serializers.ModelSerializer):
 
 def validate_recipe(lines):
     validate_recipe_percentages([(line["ingredient"].pk, line["percentage"]) for line in lines])
+    validate_active_ingredients([line["ingredient"] for line in lines])
     return lines
 
 
