@@ -173,7 +173,7 @@ Permission codes:
 | Inventory | `inventory.adjust` | Restock or adjust bakery item stock |
 | Discounts | `discounts.manage` | Create, edit, and delete discount rules |
 | Orders | `orders.place` | Place an order and receive a bill |
-| Orders | `orders.view_own` | See own orders and bills |
+| Orders | `orders.view_own` | See own orders and bills; download the bill PDF or have it emailed again |
 | Orders | `orders.view_all` | Read any customer's orders and bills (read-only) |
 | Users | `users.view_self` | Read and update own profile (never role) |
 | Users | `users.manage` | List, view, and deactivate users; role changes stay in Django Admin for superusers |
@@ -265,6 +265,8 @@ Base path: `/api/v1/`
 - `GET /orders/`: own orders only, paginated, newest first.
 - `GET /orders/{id}/`: own orders only, otherwise 404.
 - `GET /orders/{id}/bill/`: bill view.
+- `GET /orders/{id}/bill/pdf/`: the bill as a PDF download (task 10). Own orders only, otherwise 404.
+- `POST /orders/{id}/bill/email/`: email the bill PDF again (task 10). Own orders only, otherwise 404; 429 within the resend cooldown. A new order's bill is emailed automatically.
 
 Customers must not see cost price or ingredient data. Tests assert that the customer product serializer omits those fields.
 

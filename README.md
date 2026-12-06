@@ -89,7 +89,7 @@ Roles are separate by design: customers get 403 on every `admin/` endpoint, and 
 |---|---|---|
 | Auth | `POST auth/register/`, `POST auth/token/`, `POST auth/token/refresh/`, `GET PATCH auth/me/` | Anyone / signed in |
 | Products | `GET products/` (`?category=`, `?search=`), `GET products/{id}/` | Customer |
-| Orders | `POST orders/` (`Idempotency-Key` header), `GET orders/`, `GET orders/{id}/`, `GET orders/{id}/bill/` | Customer, own orders only |
+| Orders | `POST orders/` (`Idempotency-Key` header), `GET orders/`, `GET orders/{id}/`, `GET orders/{id}/bill/`, `GET orders/{id}/bill/pdf/`, `POST orders/{id}/bill/email/` | Customer, own orders only |
 | Catalog | `admin/ingredients/`, `admin/bakery-items/` (GET, POST, PATCH), `PUT admin/bakery-items/{id}/recipe/`, `POST .../{id}/deactivate/`, `DELETE admin/bakery-items/{id}/` | Admin |
 | Inventory | `POST admin/bakery-items/{id}/stock/` (`{"delta": 12}`; negative to correct; below zero is 409) | Admin |
 | Discounts | `admin/discount-rules/` (GET, POST, PATCH, DELETE) | Admin |
@@ -148,13 +148,15 @@ Key behaviour: prices come from the server only; the whole order is rejected if 
 When an order is created, the bill is generated as a PDF and emailed to the customer by the Celery worker, after the order commits. The order response does not wait for it.
 
 - The PDF is built from the same snapshots as `GET /orders/{id}/bill/`, so it shows the same lines and totals and no cost data.
+- `GET /orders/{id}/bill/pdf/` downloads the same PDF, and `POST /orders/{id}/bill/email/` emails it again (202; 429 within 60 seconds of the last email). Both are for the customer's own orders only; anyone else's order is 404, and admins get 403.
 - An idempotent replay or a rejected order sends nothing. Mail errors are retried with backoff (up to 5 times), and `Order.bill_emailed_at` stops a retry from sending the bill twice.
 - In Docker, open Mailpit at `http://localhost:8025` to see the emails. Locally without Docker, mail goes to the console; run Redis and `celery -A config worker -l info` to process tasks.
+- If Redis is down when an order is placed, the order still succeeds and the error is logged; the resend endpoint answers 503 until Redis is back.
 - Production: set `EMAIL_URL` (for example `smtp+tls://user:password@smtp.example.com:587`) and `DEFAULT_FROM_EMAIL`.
 
 ## Postman
 
-Import `postman/bakery.postman_collection.json` and `postman/bakery.local.postman_environment.json`. Run `seed_demo` first, then run the whole collection in order. It has 41 requests and 74 assertions. Login requests store tokens; every request checks its status and error code.
+Import `postman/bakery.postman_collection.json` and `postman/bakery.local.postman_environment.json`. Run `seed_demo` first, then run the whole collection in order. It has 44 requests and 80 assertions. Login requests store tokens; every request checks its status and error code.
 
 From the command line:
 
@@ -165,7 +167,7 @@ npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.po
 ## Tests and checks
 
 ```bash
-python manage.py test --settings=config.settings.test             # 140 tests (SQLite skips 2 PostgreSQL-only tests)
+python manage.py test --settings=config.settings.test             # 151 tests (SQLite skips 2 PostgreSQL-only tests)
 coverage run manage.py test --settings=config.settings.test && coverage report
 ruff check .
 python manage.py makemigrations --check --dry-run

@@ -1912,6 +1912,122 @@
           ]
         },
         {
+          "name": "Bill PDF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderId}}/bill/pdf/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{orderId}}",
+                "bill",
+                "pdf",
+                ""
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"is a PDF\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.eql(\"application/pdf\"));",
+                  "pm.test(\"downloads as bill-<id>.pdf\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(`bill-${pm.collectionVariables.get(\"orderId\")}.pdf`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resend bill email (queued, or 429 if just sent)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderId}}/bill/email/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{orderId}}",
+                "bill",
+                "email",
+                ""
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 202 or 429\", () => pm.expect(pm.response.code).to.be.oneOf([202, 429]));",
+                  "pm.test(\"queued, or the cooldown error code\", () => {",
+                  "  const body = pm.response.json();",
+                  "  if (pm.response.code === 202) { pm.expect(body.status).to.eql(\"queued\"); }",
+                  "  else { pm.expect(body.error.code).to.eql(\"resend_too_soon\"); }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin downloads a customer's bill PDF (forbidden)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderId}}/bill/pdf/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{orderId}}",
+                "bill",
+                "pdf",
+                ""
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccess}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Admin places an order (forbidden)",
           "request": {
             "method": "POST",
