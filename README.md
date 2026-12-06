@@ -45,10 +45,11 @@ docker compose exec web python manage.py seed_demo  # demo users, ingredients, i
 
 - API: `http://localhost:8000/api/v1/`
 - Django Admin: `http://localhost:8000/admin/` (log in as `demo_admin`)
+- Bill emails (Mailpit, development only): `http://localhost:8025`
 - Tests in the container, on PostgreSQL: `docker compose run --rm web python manage.py test --settings=config.settings.test`
 - Production stack (prod settings, no test tools, admin at `/staff-console/`): `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`
 
-Services: `web` (gunicorn, non-root) and `db` (Postgres 16). Postgres publishes no port.
+Services: `web` (gunicorn, non-root), `worker` (Celery, emails bill PDFs), `db` (Postgres 16), and `redis` (the Celery broker). Postgres and Redis publish no port. `docker-compose.override.yml` adds Mailpit for development; the production command does not load it.
 
 If `docker compose up` reuses a `pgdata` volume from an older version of the project, migrations can show as applied while the tables have a different schema (requests then fail with 500). Start from an empty database with `docker compose down -v`, then run the steps above again. This deletes the database volume.
 
@@ -142,6 +143,15 @@ Bill example (the order above). `created_at_local` is in the business timezone, 
 
 Key behaviour: prices come from the server only; the whole order is rejected if any line lacks stock (409 `insufficient_stock`); a replayed `Idempotency-Key` returns the original order (200) and a different payload with the same key is 409; customers never see cost fields; admins see cost and margin per line.
 
+### Bill PDF by email
+
+When an order is created, the bill is generated as a PDF and emailed to the customer by the Celery worker, after the order commits. The order response does not wait for it.
+
+- The PDF is built from the same snapshots as `GET /orders/{id}/bill/`, so it shows the same lines and totals and no cost data.
+- An idempotent replay or a rejected order sends nothing. Mail errors are retried with backoff (up to 5 times), and `Order.bill_emailed_at` stops a retry from sending the bill twice.
+- In Docker, open Mailpit at `http://localhost:8025` to see the emails. Locally without Docker, mail goes to the console; run Redis and `celery -A config worker -l info` to process tasks.
+- Production: set `EMAIL_URL` (for example `smtp+tls://user:password@smtp.example.com:587`) and `DEFAULT_FROM_EMAIL`.
+
 ## Postman
 
 Import `postman/bakery.postman_collection.json` and `postman/bakery.local.postman_environment.json`. Run `seed_demo` first, then run the whole collection in order. It has 41 requests and 74 assertions. Login requests store tokens; every request checks its status and error code.
@@ -155,7 +165,7 @@ npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.po
 ## Tests and checks
 
 ```bash
-python manage.py test --settings=config.settings.test             # 131 tests (SQLite skips 2 PostgreSQL-only tests)
+python manage.py test --settings=config.settings.test             # 140 tests (SQLite skips 2 PostgreSQL-only tests)
 coverage run manage.py test --settings=config.settings.test && coverage report
 ruff check .
 python manage.py makemigrations --check --dry-run
@@ -175,7 +185,7 @@ accounts/    users, registration, JWT login, permission codes, admin site
 catalog/     ingredients, bakery items, recipes, costing, products, seed_demo
 inventory/   the only service that writes stock, and the stock endpoint
 discounts/   discount rules and the pure discount engine
-orders/      order placement, bills, history, idempotency keys
+orders/      order placement, bills, history, idempotency keys, bill PDF and email task
 common/      error shape, pagination, log redaction, health check
 config/      settings (base, dev, test, prod) and URLs
 scripts/     container entrypoint, test report
