@@ -37,14 +37,19 @@
 | T6-10 | service | DiscountRule with `valid_until` before `valid_from` | Form error |
 | T6-12 | unit | Prod settings with default admin path | Not the default path |
 | T6-13 | service | Recipe inline using a deactivated ingredient | Form error naming the ingredient |
+| T6-16 | service | Restock two items listed in the reverse of id order | Rows locked in id order |
+| T6-17 | concurrency | Restock while an order holds the lower-id item and then takes the other (PostgreSQL) | No deadlock; both commit; stock 5 - 1 + 10 = 14 each |
+| T6-18 | concurrency | Item form with a recipe change saved while an uncommitted stock change holds the item (PostgreSQL) | Save waits; name and recipe saved; stock keeps the new value |
 
 ## Notes
 
-- All subtasks done. Tests T6-01 to T6-07, T6-09, T6-10, T6-12, and T6-13 are in `accounts/tests/test_admin.py` and `accounts/tests/test_admin_models.py`.
+- All subtasks done. Tests T6-01 to T6-07, T6-09, T6-10, T6-12, T6-13, and T6-16 are in `accounts/tests/test_admin.py` and `accounts/tests/test_admin_models.py`; T6-17 and T6-18 (`test_admin_concurrency.py`) run only on PostgreSQL.
 - Live smoke test with `seed_demo` data (every changelist, item and order pages, refused add pages, restock action) passed. The tracebacks counted in that run are Django's warning logs for the two deliberate 403 checks.
 - Admin access needs both `is_staff` and the ADMIN_SITE_ACCESS code. Django's model permissions still apply on top, so a non-superuser staff member needs model permissions (for example `view_user`).
 - The "Restock" action on bakery items reads a whole-number quantity box next to the action menu and calls `adjust_stock`, so admin stock changes take the same locked path as the API. It is all-or-nothing across the selected records.
 - The recipe inline uses `validate_recipe_percentages` and `validate_active_ingredients`, the same validators as the API. Found in dev testing: the inline also needed the active-ingredient check added to the API in task 03, or a deactivated ingredient could still be chosen here (T6-13). `stock_quantity`, cost price, and margin are read-only.
+- Found in review: the restock action locked the selected items in the list's order (by name, or by whatever column was sorted), while order placement locks in id order, so a restock and an order for the same items could deadlock. Restock now locks in id order (T6-16, T6-17).
+- Found in review: the item form saved the item and replaced its recipe without the item's row lock. `save_model` now takes it, and the form and the inline save in one transaction, so the recipe replacement is covered. Stock stays out of the save (`BakeryItem.save()`, task 03) (T6-18).
 - The discount rule form runs the shared rule validator through `DiscountRule.clean()`.
 - `Order` and `OrderLine` refuse add, change, and delete (403), not just hide the buttons. The order page shows unit cost, line cost, and margin per line.
 - Production serves the admin at `staff-console/` by default (`DJANGO_ADMIN_PATH` overrides it).
@@ -53,4 +58,5 @@
 
 - [x] Admin access requires both `is_staff` and the admin code.
 - [x] No admin path changes stock except through `inventory/services.py`.
+- [x] Admin item changes and restock take row locks in the same order as order placement (id order).
 - [x] Read-only models have add, change, and delete disabled, not just hidden.

@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from catalog.models import BakeryItem, Ingredient, RecipeLine
+from catalog.serializers import lock_item
 from catalog.validators import validate_active_ingredients, validate_recipe_percentages
 from common.exceptions import InsufficientStock
 from inventory.services import adjust_stock
@@ -35,7 +36,9 @@ class RestockMixin:
             return
         try:
             with transaction.atomic():  # all selected records or none
-                for obj in queryset:
+                # Id order, as order placement locks items: the list may be sorted by any column,
+                # and locking in that order could deadlock with an order for the same items.
+                for obj in queryset.order_by("pk"):
                     adjust_stock(target=obj, delta=quantity)
         except (ValidationError, InsufficientStock) as exc:
             self.message_user(request, f"Restock failed: {exc}", messages.ERROR)
@@ -96,3 +99,10 @@ class BakeryItemAdmin(RestockMixin, admin.ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("recipe_lines__ingredient")
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            # The row lock every item change takes. The admin saves the form and the recipe inline
+            # in one transaction, so the lock also covers the recipe replacement.
+            lock_item(obj.pk)
+        super().save_model(request, obj, form, change)

@@ -1,7 +1,9 @@
 """Task 06 tests for the catalog, discount, and order admins.
 
-Covers T6-03, T6-05 to T6-07, T6-09, T6-10, and T6-13.
+Covers T6-03, T6-05 to T6-07, T6-09, T6-10, T6-13, and T6-16.
 """
+
+from unittest import mock
 
 from django.contrib import admin
 from django.test import TestCase
@@ -83,6 +85,30 @@ class ModelAdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("Inactive ingredients cannot be used: Sugar", self.formset_errors(response))
         self.assertFalse(BakeryItem.objects.filter(name="Admin Cake").exists())
+
+    def test_restock_locks_in_id_order(self):  # T6-16
+        # Named so that the list's default order (by name) is the reverse of id order.
+        items = [make_item("Zebra Cake"), make_item("Apple Pie")]
+        locked = []
+        real = BakeryItem.objects.select_for_update
+
+        def spy(*args, **kwargs):
+            queryset = real(*args, **kwargs)
+            original_get = queryset.get
+
+            def get(*a, **kw):
+                locked.append(kw["pk"])
+                return original_get(*a, **kw)
+
+            queryset.get = get
+            return queryset
+
+        with mock.patch.object(BakeryItem.objects, "select_for_update", side_effect=spy):
+            self.client.post(
+                "/admin/catalog/bakeryitem/",
+                {"action": "restock", "_selected_action": [i.pk for i in items], "quantity": "5"},
+            )
+        self.assertEqual(locked, sorted(i.pk for i in items))
 
     def test_restock_action_adds_stock(self):  # T6-07
         item = make_item("Cupcake")
