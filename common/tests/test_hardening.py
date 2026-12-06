@@ -25,6 +25,8 @@ MATRIX = [
     ("GET", "/api/v1/orders/", None, (401, 200, 403)),
     ("GET", "/api/v1/orders/{order}/", None, (401, 200, 403)),
     ("GET", "/api/v1/orders/{order}/bill/", None, (401, 200, 403)),
+    ("GET", "/api/v1/orders/{order}/bill/pdf/", None, (401, 200, 403)),
+    ("POST", "/api/v1/orders/{order}/bill/email/", None, (401, 202, 403)),
     ("GET", "/api/v1/admin/orders/", None, (401, 403, 200)),
     ("POST", "/api/v1/admin/bakery-items/", "item", (401, 403, 201)),
     ("GET", "/api/v1/admin/ingredients/", None, (401, 403, 200)),
