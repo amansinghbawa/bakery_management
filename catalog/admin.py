@@ -5,8 +5,9 @@ from django.contrib import admin, messages
 from django.contrib.admin.helpers import ActionForm
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Count
 
-from catalog.models import BakeryItem, Ingredient, RecipeLine
+from catalog.models import BakeryItem, Category, Ingredient, RecipeLine
 from catalog.serializers import lock_item
 from catalog.validators import (
     validate_active_ingredients,
@@ -114,6 +115,19 @@ class RecipeLineInline(admin.TabularInline):
         return field
 
 
+@admin.register(Category)
+class CategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "item_count")
+    search_fields = ("name",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(num_items=Count("items"))
+
+    @admin.display(description="Items", ordering="num_items")
+    def item_count(self, category):
+        return category.num_items
+
+
 @admin.register(Ingredient)
 class IngredientAdmin(admin.ModelAdmin):
     list_display = ("name", "unit", "weight_in_gm", "cost_per_unit", "is_active")
@@ -145,12 +159,18 @@ class BakeryItemAdmin(RestockMixin, admin.ModelAdmin):
         "is_active",
     )
     list_filter = ("is_active", "category")
-    search_fields = ("name", "category")
+    search_fields = ("name", "category__name")
+    autocomplete_fields = ["category"]
     readonly_fields = ("stock_quantity", "cost_price", "margin_percent")
     inlines = [RecipeLineInline]
 
     def get_queryset(self, request):
-        return super().get_queryset(request).prefetch_related("recipe_lines__ingredient")
+        return (
+            super()
+            .get_queryset(request)
+            .select_related("category")
+            .prefetch_related("recipe_lines__ingredient")
+        )
 
     def save_model(self, request, obj, form, change):
         if change:

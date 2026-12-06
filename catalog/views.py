@@ -5,9 +5,10 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from accounts.permissions import Code, HasCodes
-from catalog.models import BakeryItem, Ingredient
+from catalog.models import BakeryItem, Category, Ingredient
 from catalog.serializers import (
     BakeryItemAdminSerializer,
+    CategorySerializer,
     IngredientSerializer,
     ProductPublicSerializer,
     RecipeReplaceSerializer,
@@ -47,6 +48,38 @@ class IngredientAdminViewSet(
         "partial_update": MANAGE,
         "deactivate": MANAGE,
     }
+
+
+class CategoryAdminViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Categories for items and category discount rules. One in use cannot be deleted."""
+
+    queryset = Category.objects.all()
+    serializer_class = CategorySerializer
+    permission_classes = [HasCodes]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    required_codes = {
+        "list": MANAGE,
+        "retrieve": MANAGE,
+        "create": MANAGE,
+        "partial_update": MANAGE,
+        "destroy": MANAGE,
+    }
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                error_body("category_in_use", "Items or discount rules use this category."),
+                status=status.HTTP_409_CONFLICT,
+            )
 
 
 class BakeryItemAdminViewSet(DeactivateMixin, viewsets.ModelViewSet):
@@ -102,11 +135,11 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     required_codes = {"list": [Code.PRODUCTS_VIEW_ACTIVE], "retrieve": [Code.PRODUCTS_VIEW_ACTIVE]}
 
     def get_queryset(self):
-        queryset = BakeryItem.objects.filter(is_active=True)
+        queryset = BakeryItem.objects.filter(is_active=True).select_related("category")
         category = self.request.query_params.get("category")
         search = self.request.query_params.get("search")
         if category:
-            queryset = queryset.filter(category__iexact=category)
+            queryset = queryset.filter(category__name__iexact=category)
         if search:
             queryset = queryset.filter(name__icontains=search)
         return queryset
