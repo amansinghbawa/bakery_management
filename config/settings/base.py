@@ -87,7 +87,6 @@ BUSINESS_TIMEZONE = env("BUSINESS_TIMEZONE", default="Asia/Kolkata")
 # Orders
 IDEMPOTENCY_WINDOW_HOURS = env.int("IDEMPOTENCY_WINDOW_HOURS", default=24)
 ORDER_MAX_LINES = env.int("ORDER_MAX_LINES", default=50)
-ORDER_MAX_QTY_PER_LINE = env.int("ORDER_MAX_QTY_PER_LINE", default=100)
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

@@ -1,12 +1,12 @@
 from django.conf import settings
 from rest_framework import serializers
 
-from orders.models import Order, OrderLine
+from orders.models import MAX_QTY_PER_LINE, Order, OrderLine
 
 
 class OrderItemInputSerializer(serializers.Serializer):
     bakery_item = serializers.IntegerField(min_value=1)
-    quantity = serializers.IntegerField(min_value=1, max_value=100)
+    quantity = serializers.IntegerField(min_value=1, max_value=MAX_QTY_PER_LINE)
 
 
 class PlaceOrderSerializer(serializers.Serializer):

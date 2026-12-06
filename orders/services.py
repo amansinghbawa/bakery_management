@@ -19,7 +19,7 @@ from discounts.engine import LineInput, compute_discounts
 from discounts.models import DiscountRule
 from discounts.services import rule_inputs
 from inventory.services import deduct_stock
-from orders.models import Order, OrderLine
+from orders.models import MAX_QTY_PER_LINE, Order, OrderLine
 
 ZERO = Decimal("0.00")
 
@@ -34,10 +34,10 @@ def merge_lines(items):
     merged = {}
     for entry in items:
         merged[entry["bakery_item"]] = merged.get(entry["bakery_item"], 0) + entry["quantity"]
-    over = [i for i, q in merged.items() if q > settings.ORDER_MAX_QTY_PER_LINE]
+    over = [i for i, q in merged.items() if q > MAX_QTY_PER_LINE]
     if over:
         raise ValidationError(
-            {"items": f"At most {settings.ORDER_MAX_QTY_PER_LINE} units per item (items {over})."}
+            {"items": f"At most {MAX_QTY_PER_LINE} units per item (items {over})."}
         )
     return dict(sorted(merged.items()))
 
