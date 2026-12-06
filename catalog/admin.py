@@ -1,3 +1,5 @@
+import json
+
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.helpers import ActionForm
@@ -6,7 +8,11 @@ from django.db import transaction
 
 from catalog.models import BakeryItem, Ingredient, RecipeLine
 from catalog.serializers import lock_item
-from catalog.validators import validate_active_ingredients, validate_recipe_percentages
+from catalog.validators import (
+    validate_active_ingredients,
+    validate_recipe_percentages,
+    validate_whole_pieces,
+)
 from common.exceptions import InsufficientStock
 from inventory.services import adjust_stock
 
@@ -63,22 +69,68 @@ class RecipeLineFormSet(forms.BaseInlineFormSet):
             # The same validators as the API.
             validate_recipe_percentages([(d["ingredient"].pk, d["percentage"]) for d in kept])
             validate_active_ingredients([d["ingredient"] for d in kept])
+            batch_size = self.instance.batch_size  # the item form's value, already validated
+            if batch_size:
+                pieces = [
+                    (d["ingredient"].name, d["ingredient"].weight_in_gm, d["percentage"])
+                    for d in kept
+                    if d["ingredient"].unit == Ingredient.Unit.PIECE
+                ]
+                validate_whole_pieces(batch_size, pieces)
         except ValidationError as exc:
             raise forms.ValidationError(exc.messages) from exc
 
 
 class RecipeLineInline(admin.TabularInline):
+    """Percentage of the batch is the input. For a piece ingredient the percentage box offers
+    the values that give whole pieces (static/catalog/js/recipe_pieces.js)."""
+
     model = RecipeLine
     formset = RecipeLineFormSet
     extra = 1
     autocomplete_fields = ["ingredient"]
+    fields = ("ingredient", "percentage", "amount")
+    readonly_fields = ("amount",)
+
+    class Media:
+        js = ["catalog/js/recipe_pieces.js"]
+
+    @admin.display(description="Amount in a batch")
+    def amount(self, line):
+        if not line.pk:
+            return "-"
+        unit = line.ingredient.unit
+        # Three places, as in the API; trailing zeros dropped (900 g, 97.087 ml).
+        amount = round(line.amount_for(line.bakery_item.batch_size), 3).normalize()
+        return f"{amount:f} {unit}"
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "percentage":
+            # Weights of the piece ingredients, so the script can list whole-piece percentages.
+            pieces = Ingredient.objects.filter(unit=Ingredient.Unit.PIECE, is_active=True)
+            weights = {str(pk): str(w) for pk, w in pieces.values_list("pk", "weight_in_gm")}
+            field.widget.attrs["data-piece-weights"] = json.dumps(weights)
+        return field
 
 
 @admin.register(Ingredient)
 class IngredientAdmin(admin.ModelAdmin):
-    list_display = ("name", "unit", "cost_per_unit", "is_active")
+    list_display = ("name", "unit", "weight_in_gm", "cost_per_unit", "is_active")
     list_filter = ("is_active", "unit")
     search_fields = ("name",)
+
+    def get_readonly_fields(self, request, obj=None):
+        # As in the API: recipes were costed and checked for whole pieces with these values.
+        if obj is not None and obj.recipe_lines.exists():
+            return ("unit", "weight_in_gm")
+        return ()
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "weight_in_gm":
+            field.help_text = "Weight of one unit in grams: 1 for g; for example 50 for one egg."
+        return field
 
 
 @admin.register(BakeryItem)

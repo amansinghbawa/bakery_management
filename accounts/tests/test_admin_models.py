@@ -1,8 +1,9 @@
 """Task 06 tests for the catalog, discount, and order admins.
 
-Covers T6-03, T6-05 to T6-07, T6-09, T6-10, T6-13, and T6-16.
+Covers T6-03, T6-05 to T6-07, T6-09, T6-10, T6-13, T6-16, and T6-19 to T6-22.
 """
 
+import json
 from unittest import mock
 
 from django.contrib import admin
@@ -85,6 +86,60 @@ class ModelAdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("Inactive ingredients cannot be used: Sugar", self.formset_errors(response))
         self.assertFalse(BakeryItem.objects.filter(name="Admin Cake").exists())
+
+    def test_piece_line_must_be_whole_pieces(self):  # T6-19
+        eggs = make_ingredient("Eggs", cost="6.0000", unit="piece", weight_in_gm="50")
+        # 1000 g batch: 12.00% is 2.4 eggs; 10.00% is 2 eggs.
+        response = self.client.post(
+            ITEM_ADD, self.item_form([(self.flour, "88.00"), (eggs, "12.00")])
+        )
+        self.assertEqual(response.status_code, 200)
+        errors = self.formset_errors(response)
+        self.assertIn("Eggs: 12.00% is 2.4 pieces", errors)
+        self.assertIn("10.00% (2)", errors)
+        self.assertFalse(BakeryItem.objects.filter(name="Admin Cake").exists())
+
+        response = self.client.post(
+            ITEM_ADD, self.item_form([(self.flour, "90.00"), (eggs, "10.00")])
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_percentage_box_carries_piece_weights_for_the_dropdown(self):  # T6-20
+        eggs = make_ingredient("Eggs", cost="6.0000", unit="piece", weight_in_gm="50")
+        make_ingredient("Milk", cost="0.0500", unit="ml", weight_in_gm="1.03")
+        response = self.client.get(ITEM_ADD)
+        page = response.content.decode()
+        self.assertIn("catalog/js/recipe_pieces.js", page)
+        widget = response.context["inline_admin_formsets"][0].formset.empty_form["percentage"]
+        weights = json.loads(widget.field.widget.attrs["data-piece-weights"])
+        self.assertEqual(weights, {str(eggs.pk): "50.000"})  # pieces only
+
+    def test_recipe_inline_shows_the_amount_in_a_batch(self):  # T6-21
+        eggs = make_ingredient("Eggs", cost="6.0000", unit="piece", weight_in_gm="50")
+        milk = make_ingredient("Milk", cost="0.0500", unit="ml", weight_in_gm="1.03")
+        lines = [(self.flour, "80.00"), (eggs, "10.00"), (milk, "10.00")]
+        item = make_item("Sponge", lines=lines, batch_size="1000")
+        page = self.client.get(f"/admin/catalog/bakeryitem/{item.pk}/change/").content.decode()
+        self.assertIn("Amount in a batch", page)
+        self.assertIn("800 g", page)
+        self.assertIn("2 piece", page)
+        self.assertIn("97.087 ml", page)  # 100 g / 1.03, three places as in the API
+        self.assertNotIn("97.0873", page)
+
+    def test_ingredient_unit_and_weight_rules(self):  # T6-22
+        url = "/admin/catalog/ingredient/add/"
+        form = {"name": "Salt", "unit": "g", "weight_in_gm": "2", "cost_per_unit": "0.01"}
+        response = self.client.post(url, {**form, "is_active": "on"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("One gram weighs 1 g.", str(response.context["adminform"].form.errors))
+
+        make_item("Bread", lines=[(self.flour, "100.00")])
+        response = self.client.get(f"/admin/catalog/ingredient/{self.flour.pk}/change/")
+        fields = response.context["adminform"].form.fields
+        self.assertNotIn("unit", fields)
+        self.assertNotIn("weight_in_gm", fields)
+        response = self.client.get(f"/admin/catalog/ingredient/{self.sugar.pk}/change/")
+        self.assertIn("weight_in_gm", response.context["adminform"].form.fields)
 
     def test_restock_locks_in_id_order(self):  # T6-16
         # Named so that the list's default order (by name) is the reverse of id order.
