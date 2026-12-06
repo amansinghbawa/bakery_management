@@ -5,7 +5,13 @@ from decimal import Decimal
 from rest_framework.test import APITestCase
 
 from catalog.models import BakeryItem, RecipeLine
-from catalog.tests.factories import make_admin, make_ingredient, make_item, make_user
+from catalog.tests.factories import (
+    make_admin,
+    make_category,
+    make_ingredient,
+    make_item,
+    make_user,
+)
 
 ITEMS = "/api/v1/admin/bakery-items/"
 INGREDIENTS = "/api/v1/admin/ingredients/"
@@ -17,6 +23,7 @@ class CatalogAdminAPITests(APITestCase):
         self.client.force_authenticate(make_admin())
         self.flour = make_ingredient("Flour", cost="0.0400")
         self.sugar = make_ingredient("Sugar", cost="0.0600")
+        make_category("cakes")
 
     def item_payload(self, **overrides):
         payload = {
@@ -38,6 +45,14 @@ class CatalogAdminAPITests(APITestCase):
         self.assertEqual(response.status_code, 201, response.content)
         # 0.04 x 600 + 0.06 x 400 = 48.00 per batch, 2.40 per unit.
         self.assertEqual(response.json()["cost_price"], "2.40")
+
+    def test_item_category_must_exist_and_ignores_case(self):
+        typo = self.client.post(ITEMS, self.item_payload(category="cakse"), format="json")
+        self.assertEqual(typo.status_code, 400)
+        self.assertIn("category", typo.json()["error"]["details"])
+        response = self.client.post(ITEMS, self.item_payload(category=" CAKES "), format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["category"], "cakes")
 
     def test_recipe_totalling_99_99_is_rejected(self):
         payload = self.item_payload(
@@ -258,3 +273,38 @@ class ProductPublicAPITests(APITestCase):
     def test_anonymous_product_list_is_401(self):  # T3-20
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get(PRODUCTS).status_code, 401)
+
+
+CATEGORIES = "/api/v1/admin/categories/"
+
+
+class CategoryAPITests(APITestCase):
+    def setUp(self):
+        self.client.force_authenticate(make_admin())
+
+    def test_create_rename_and_delete(self):
+        created = self.client.post(CATEGORIES, {"name": " Bread "}, format="json")
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertEqual(created.json()["name"], "Bread")
+        pk = created.json()["id"]
+        renamed = self.client.patch(f"{CATEGORIES}{pk}/", {"name": "Breads"}, format="json")
+        self.assertEqual(renamed.json()["name"], "Breads")
+        self.assertEqual(self.client.delete(f"{CATEGORIES}{pk}/").status_code, 204)
+
+    def test_names_are_unique_ignoring_case(self):
+        make_category("cakes")
+        for name in ("Cakes", "CAKES", " cakes"):
+            with self.subTest(name=name):
+                response = self.client.post(CATEGORIES, {"name": name}, format="json")
+                self.assertEqual(response.status_code, 400)
+
+    def test_category_in_use_cannot_be_deleted(self):
+        item = make_item("Cupcake", category="cakes")
+        response = self.client.delete(f"{CATEGORIES}{item.category_id}/")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "category_in_use")
+
+    def test_customers_cannot_manage_categories(self):
+        self.client.force_authenticate(make_user("ana"))
+        self.assertEqual(self.client.get(CATEGORIES).status_code, 403)
+        self.assertEqual(self.client.post(CATEGORIES, {"name": "x"}).status_code, 403)

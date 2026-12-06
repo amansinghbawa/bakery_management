@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from rest_framework import serializers
 
-from catalog.models import BakeryItem, Ingredient, RecipeLine
+from catalog.models import BakeryItem, Category, Ingredient, RecipeLine
 from catalog.validators import (
     validate_active_ingredients,
     validate_recipe_percentages,
@@ -14,7 +14,48 @@ from catalog.validators import (
 def items_with_recipe():
     """One query for items and one for recipe lines with ingredients, whatever the recipe size."""
     lines = RecipeLine.objects.select_related("ingredient")
-    return BakeryItem.objects.prefetch_related(Prefetch("recipe_lines", queryset=lines))
+    return BakeryItem.objects.select_related("category").prefetch_related(
+        Prefetch("recipe_lines", queryset=lines)
+    )
+
+
+class CategoryField(serializers.SlugRelatedField):
+    """A category given and shown by name. The name must belong to an existing category; case
+    is ignored, so "Cakes" finds "cakes". Unknown names are rejected rather than created."""
+
+    default_error_messages = {
+        "does_not_exist": 'Unknown category "{value}". Create it under /admin/categories/ first.',
+    }
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("queryset", Category.objects.all())
+        super().__init__(slug_field="name", **kwargs)
+
+    def to_internal_value(self, data):
+        try:
+            return self.get_queryset().get(name__iexact=str(data).strip())
+        except Category.DoesNotExist:
+            self.fail("does_not_exist", slug_name=self.slug_field, value=data)
+        except (TypeError, ValueError):
+            self.fail("invalid")
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Category
+        fields = ["id", "name"]
+        read_only_fields = ["id"]
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Name cannot be blank.")
+        taken = Category.objects.filter(name__iexact=value)
+        if self.instance is not None:
+            taken = taken.exclude(pk=self.instance.pk)
+        if taken.exists():
+            raise serializers.ValidationError("A category with this name already exists.")
+        return value
 
 
 class IngredientSerializer(serializers.ModelSerializer):
@@ -105,6 +146,7 @@ def replace_recipe(item, lines):
 class BakeryItemAdminSerializer(serializers.ModelSerializer):
     """Admin view: includes recipe, cost price, and margin. Never used for customers."""
 
+    category = CategoryField()
     recipe = RecipeLineSerializer(source="recipe_lines", many=True)
     cost_price = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     margin_percent = serializers.DecimalField(max_digits=7, decimal_places=2, read_only=True)
@@ -175,6 +217,7 @@ class RecipeReplaceSerializer(serializers.Serializer):
 class ProductPublicSerializer(serializers.ModelSerializer):
     """Customer view: no cost and no ingredient data (design.md section 6)."""
 
+    category = serializers.CharField(source="category.name", read_only=True)
     in_stock = serializers.SerializerMethodField()
 
     class Meta:

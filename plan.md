@@ -52,8 +52,12 @@ Ingredient
   grams; 1 for g), cost_per_unit (Decimal >= 0, per unit), is_active
   (catalog data for recipes and costing; ingredients carry no stock)
 
+Category
+  name (unique, ignoring case). Master data, managed by admins. A category used by an
+  item or a discount rule cannot be deleted.
+
 BakeryItem (product)
-  name (unique), category (cake | cupcake | muffin | other), description,
+  name (unique), category (FK Category), description,
   batch_size (Decimal, weight of one batch in grams), units_per_batch (int > 0),
   selling_price (Decimal >= 0), stock_quantity (int >= 0, finished goods),
   is_active (soft delete; hard delete is blocked once the item has orders)
@@ -64,7 +68,7 @@ RecipeLine
 
 DiscountRule
   name, is_active, discount_type (PERCENT | FIXED), value (Decimal),
-  applies_to (ALL | CATEGORY | ITEM), category (nullable), bakery_item (nullable FK),
+  applies_to (ALL | CATEGORY | ITEM), category (nullable FK), bakery_item (nullable FK),
   min_quantity (int, default 1), min_order_total (Decimal, default 0),
   valid_from, valid_until (nullable dates, in BUSINESS_TIMEZONE), priority (int)
 
@@ -430,7 +434,6 @@ Each item in the assignment, with the code that covers it and the tests that che
 | `plan.md` | This file | |
 | Cost and discount dates are reliable over time | Cost snapshots on `OrderLine`, `discounts/dates.py` | T5-24, T5-32, T5-35 |
 | `ai-artifacts/` with prompts and design notes | `ai-artifacts/` | |
-| Be able to explain every part | `plan/concepts.md`, `ai-artifacts/demo-script.md` | |
 
 **Corrections made in earlier revisions**
 - Section 4.3 previously described `min_order_total` as a discount step, which had no matching model fields. It is now a threshold condition.
@@ -446,6 +449,7 @@ Scaling and operations, for when load requires them:
 - PgBouncer for connection pooling.
 - Celery or RQ for best-seller aggregation and reports.
 - Daily aggregate tables for sales reporting.
+- Rate limiting on `auth/token/` and `auth/register/` (DRF scoped throttles, counted in a shared cache so every gunicorn worker sees the same count, with `NUM_PROXIES` set behind a proxy), and on the Django Admin login. It slows password guessing, the CPU cost of password hashing, bulk sign-ups, and checking which emails have accounts.
 - Admin two-factor authentication (`django-otp`).
 - Sentry for error tracking, Prometheus for metrics.
 - Kubernetes with horizontal autoscaling.
@@ -453,14 +457,13 @@ Scaling and operations, for when load requires them:
 
 ## 13. Open Questions and Assumptions
 
-1. **Inventory semantics.** Assumed: orders deduct finished item stock, and ingredient stock is not tracked. Confirm with the assignment author if ingredient-level deduction is expected.
+1. **Inventory semantics.** Assumed: orders deduct finished item stock, and ingredient stock is not tracked.
 2. **Currency and tax.** Not specified in the brief. Assumed: a single currency stored as `Decimal`, no tax; the bill shows subtotal, discounts, and grand total. A tax rate can be added later as a single field. Confirm the currency if the bill should show one.
 3. **Cancellations.** Not in scope. The `status` field allows adding them, with `adjust_stock` returning the stock, without changing the core flow.
 4. **Customer creation.** Assumed: customers self-register. Admins are created through `createsuperuser` or the Django Admin by a superuser, with the ADMIN role.
-5. **Existing `main.py`.** The folder contains a PyCharm template `main.py` and an `.idea/` directory. The plan assumes `main.py` is removed once the Django project is scaffolded. This is not done automatically.
-6. **Discount stacking.** Assumed: one discount per line, highest priority wins. Stacking is a possible extension.
-7. **Cap values.** The quantity and line caps in section 3 are reasonable defaults and are configurable through settings.
-8. **Business timezone.** Assumed: `Asia/Kolkata`. Confirm that discount dates should follow this zone.
+5. **Discount stacking.** Assumed: one discount per line, highest priority wins. Stacking is a possible extension.
+6. **Cap values.** At most 50 lines per order (configurable through `ORDER_MAX_LINES`) and at most 100 units of one item. The unit cap is a fixed constant, because a database check constraint enforces it.
+7. **Business timezone.** Assumed: `Asia/Kolkata`. Confirm that discount dates should follow this zone.
 
 ## 14. Definition of Done
 
@@ -474,4 +477,3 @@ Scaling and operations, for when load requires them:
 - Postman collection covers admin, customer, and auth flows, and the error cases.
 - Git history shows incremental commits on named branches.
 - `ai-artifacts/` contains the prompts used and design notes.
-- The author can explain every module during the follow-up discussion. The sections above are the explanation to rehearse.

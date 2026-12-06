@@ -8,7 +8,7 @@ MANAGE = [Code.DISCOUNTS_MANAGE]
 
 
 class DiscountRuleAdminViewSet(viewsets.ModelViewSet):
-    queryset = DiscountRule.objects.select_related("bakery_item")
+    queryset = DiscountRule.objects.select_related("bakery_item", "category")
     serializer_class = DiscountRuleSerializer
     permission_classes = [HasCodes]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
