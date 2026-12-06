@@ -14,7 +14,7 @@
 ## 2. Live run (5 min)
 
 ```bash
-docker compose --profile dev up -d --build && docker compose ps
+docker compose up -d --build && docker compose ps
 docker compose exec web python manage.py seed_demo
 docker compose run --rm web python manage.py test --settings=config.settings.test
 npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.postman_environment.json
