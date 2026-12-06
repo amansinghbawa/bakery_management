@@ -116,6 +116,8 @@ erDiagram
     BAKERY_ITEM ||--|{ RECIPE_LINE : "made from"
     INGREDIENT ||--o{ RECIPE_LINE : "used in"
     DISCOUNT_RULE }o--o| BAKERY_ITEM : "targets"
+    CATEGORY ||--o{ BAKERY_ITEM : groups
+    CATEGORY |o--o{ DISCOUNT_RULE : "targets"
 
     USER {
         int id PK
@@ -131,10 +133,14 @@ erDiagram
         decimal cost_per_unit
         bool is_active
     }
+    CATEGORY {
+        int id PK
+        string name UK "case-insensitive"
+    }
     BAKERY_ITEM {
         int id PK
         string name UK
-        string category
+        int category_id FK "PROTECT"
         decimal batch_size
         int units_per_batch
         decimal selling_price "CHECK >= 0"
@@ -177,7 +183,7 @@ erDiagram
         string discount_type "PERCENT | FIXED"
         decimal value
         string applies_to "ALL | CATEGORY | ITEM"
-        string category "nullable"
+        int category_id FK "nullable, PROTECT"
         int bakery_item_id FK "nullable"
         int min_quantity
         decimal min_order_total
@@ -192,6 +198,7 @@ erDiagram
 
 | Table | Constraint or index | Purpose |
 |---|---|---|
+| `category` | UNIQUE(LOWER(`name`)) | "Cakes" and "cakes" cannot both exist |
 | `recipe_line` | UNIQUE(`bakery_item_id`, `ingredient_id`) | One line per ingredient per item |
 | `recipe_line` | CHECK `percentage > 0 AND percentage <= 100` | Valid range |
 | `bakery_item` | CHECK `selling_price >= 0`, `stock_quantity >= 0`, `units_per_batch > 0` | Data integrity |
@@ -220,7 +227,6 @@ All configuration comes from environment variables. Nothing secret is committed.
 | `JWT_ACCESS_MINUTES` | `15` | optional | simplejwt |
 | `JWT_REFRESH_DAYS` | `7` | optional | simplejwt |
 | `ORDER_MAX_LINES` | `50` | optional | orders |
-| `ORDER_MAX_QTY_PER_LINE` | `100` | optional | orders |
 | `GUNICORN_WORKERS` | `3` | optional | Dockerfile |
 | `CONN_MAX_AGE` | `60` | optional | settings |
 | `IDEMPOTENCY_WINDOW_HOURS` | `24` | optional | idempotency window |
@@ -446,7 +452,7 @@ from decimal import Decimal
 class LineInput:
     index: int                 # position in the request, so results map back
     bakery_item_id: int
-    category: str
+    category_id: int
     unit_price: Decimal
     quantity: int
 
@@ -457,7 +463,7 @@ class RuleInput:
     discount_type: str         # "PERCENT" | "FIXED"
     value: Decimal
     applies_to: str            # "ALL" | "CATEGORY" | "ITEM"
-    category: str | None
+    category_id: int | None
     bakery_item_id: int | None
     min_quantity: int
     min_order_total: Decimal
@@ -519,7 +525,7 @@ The bill shows `created_at` in the business timezone and also includes the UTC I
 1. **Idempotency pre-check.** If a key is given, load the order with `(customer, key)` and `created_at >= now - IDEMPOTENCY_WINDOW_HOURS`. Keys older than the window are ignored. An expired key is cleared from the old order when the new order is created (see 5.1).
    - If it exists and its `request_hash` matches the hash of this payload, return it with HTTP 200.
    - If it exists with a different hash, raise `IdempotencyConflict` (409).
-2. **Input validation.** Merge duplicate `bakery_item` entries by summing quantities. Enforce `ORDER_MAX_LINES` and `ORDER_MAX_QTY_PER_LINE`.
+2. **Input validation.** Merge duplicate `bakery_item` entries by summing quantities. Enforce `ORDER_MAX_LINES` and `MAX_QTY_PER_LINE` (100, in `orders/models.py`, shared with the database constraint).
 3. **Transaction begins** (`transaction.atomic`).
 4. **Lock items.** `BakeryItem.objects.select_for_update().filter(id__in=ids).order_by("id")`. Locking in ID order prevents deadlocks between concurrent orders.
 5. **Check availability.** Each item must be active and have `stock_quantity >= quantity`. Collect every failing line, then raise `InsufficientStock` with the list. Nothing is written yet, so a rejected order changes nothing.
@@ -791,6 +797,4 @@ These are carried from `plan.md` section 13 and are not decided here:
 1. Whether ingredient stock should be tracked and deducted on orders.
 2. Currency and tax handling.
 3. Whether customers can cancel orders in phase 1.
-4. Whether `main.py` and the PyCharm template are removed.
-5. Exact cap values, which are configurable.
-6. Whether `BUSINESS_TIMEZONE` should be `Asia/Kolkata` for all discount dates.
+4. Whether `BUSINESS_TIMEZONE` should be `Asia/Kolkata` for all discount dates.
