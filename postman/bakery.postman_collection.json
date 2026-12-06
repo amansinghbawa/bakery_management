@@ -608,7 +608,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Vanilla {{runId}}\",\n  \"unit\": \"ml\",\n  \"cost_per_unit\": \"1.5000\"\n}",
+              "raw": "{\n  \"name\": \"Vanilla {{runId}}\",\n  \"unit\": \"ml\",\n  \"weight_in_gm\": \"1.000\",\n  \"cost_per_unit\": \"1.5000\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -702,7 +702,7 @@
                 "exec": [
                   "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
                   "const b = pm.response.json();",
-                  "// 1.50 x 500 = 750.00 per batch, 75.00 per unit; margin (120-75)/120 = 37.50%",
+                  "// 100% of 500 g at 1 g per ml = 500 ml; 1.50 x 500 = 750.00 per batch, 75.00 per unit; margin (120-75)/120 = 37.50%",
                   "pm.test(\"cost price derived\", () => pm.expect(b.cost_price).to.eql(\"75.00\"));",
                   "pm.test(\"margin\", () => pm.expect(b.margin_percent).to.eql(\"37.50\"));",
                   "pm.collectionVariables.set('itemId', b.id);"

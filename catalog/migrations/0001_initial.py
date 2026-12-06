@@ -42,12 +42,13 @@ class Migration(migrations.Migration):
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 ('name', models.CharField(max_length=100, unique=True)),
                 ('unit', models.CharField(choices=[('g', 'Gram'), ('ml', 'Millilitre'), ('piece', 'Piece')], default='g', max_length=10)),
+                ('weight_in_gm', models.DecimalField(decimal_places=3, default=Decimal('1'), max_digits=10, validators=[django.core.validators.MinValueValidator(Decimal('0.001'))])),
                 ('cost_per_unit', models.DecimalField(decimal_places=4, max_digits=12, validators=[django.core.validators.MinValueValidator(Decimal('0'))])),
                 ('is_active', models.BooleanField(default=True)),
             ],
             options={
                 'ordering': ['name'],
-                'constraints': [models.CheckConstraint(condition=models.Q(('cost_per_unit__gte', 0)), name='ingredient_cost_non_negative')],
+                'constraints': [models.CheckConstraint(condition=models.Q(('cost_per_unit__gte', 0)), name='ingredient_cost_non_negative'), models.CheckConstraint(condition=models.Q(('weight_in_gm__gt', 0)), name='ingredient_weight_positive')],
             },
         ),
         migrations.CreateModel(

@@ -22,8 +22,10 @@ def make_admin(username="boss"):
     return make_user(username, role="ADMIN", is_staff=True)
 
 
-def make_ingredient(name="Flour", cost="0.0400"):
-    return Ingredient.objects.create(name=name, cost_per_unit=Decimal(cost))
+def make_ingredient(name="Flour", cost="0.0400", unit="g", weight_in_gm="1"):
+    return Ingredient.objects.create(
+        name=name, cost_per_unit=Decimal(cost), unit=unit, weight_in_gm=Decimal(weight_in_gm)
+    )
 
 
 def make_item(

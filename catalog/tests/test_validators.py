@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 
-from catalog.validators import validate_recipe_percentages
+from catalog.validators import validate_recipe_percentages, validate_weight_in_gm
 
 D = Decimal
 
@@ -35,3 +35,12 @@ class RecipeValidatorTests(SimpleTestCase):
 
     def test_three_decimal_places_are_rejected(self):  # T3-06
         self.assert_invalid([(1, D("33.333")), (2, D("66.667"))], "two decimal places")
+
+
+class WeightValidatorTests(SimpleTestCase):
+    def test_weight_of_one_unit(self):  # T3-27, as a unit test
+        validate_weight_in_gm("g", D("1"))
+        validate_weight_in_gm("piece", D("50"))
+        for unit, weight in [("g", D("2")), ("ml", D("0")), ("piece", None)]:
+            with self.subTest(unit=unit, weight=weight), self.assertRaises(ValidationError):
+                validate_weight_in_gm(unit, weight)

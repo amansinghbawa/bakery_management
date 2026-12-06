@@ -9,12 +9,14 @@ from django.db import transaction
 from accounts.models import User
 from catalog.models import BakeryItem, Ingredient, RecipeLine
 
+# name, unit, weight of one unit in grams, cost per unit
 INGREDIENTS = [
-    ("Flour", "g", "0.0400"),
-    ("Sugar", "g", "0.0600"),
-    ("Butter", "g", "0.5000"),
-    ("Cocoa", "g", "0.8000"),
-    ("Eggs", "piece", "7.0000"),
+    ("Flour", "g", "1", "0.0400"),
+    ("Sugar", "g", "1", "0.0600"),
+    ("Butter", "g", "1", "0.5000"),
+    ("Cocoa", "g", "1", "0.8000"),
+    ("Eggs", "piece", "50", "7.0000"),
+    ("Milk", "ml", "1.03", "0.0600"),
 ]
 # name, category, batch_size, units, price, stock, recipe
 ITEMS = [
@@ -37,6 +39,16 @@ ITEMS = [
         [("Flour", "55.00"), ("Butter", "40.00"), ("Sugar", "5.00")],
     ),
     ("Plain Bread", "bread", "1000", 2, "80.00", 10, [("Flour", "95.00"), ("Sugar", "5.00")]),
+    (
+        "Vanilla Sponge",
+        "cakes",
+        "1000",
+        10,
+        "70.00",
+        12,
+        # Eggs 20% of 1000 g = 200 g = 4 eggs; milk 10% = 100 g = 97.087 ml.
+        [("Flour", "45.00"), ("Sugar", "25.00"), ("Eggs", "20.00"), ("Milk", "10.00")],
+    ),
 ]
 
 
@@ -58,9 +70,14 @@ class Command(BaseCommand):
         self._user("demo_customer", password, role="CUSTOMER")
 
         ingredients = {}
-        for name, unit, cost in INGREDIENTS:
+        for name, unit, weight, cost in INGREDIENTS:
             ingredients[name], _ = Ingredient.objects.get_or_create(
-                name=name, defaults={"unit": unit, "cost_per_unit": Decimal(cost)}
+                name=name,
+                defaults={
+                    "unit": unit,
+                    "weight_in_gm": Decimal(weight),
+                    "cost_per_unit": Decimal(cost),
+                },
             )
         for name, category, batch, units, price, stock, recipe in ITEMS:
             item, created = BakeryItem.objects.get_or_create(

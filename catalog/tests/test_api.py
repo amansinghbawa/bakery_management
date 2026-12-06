@@ -1,4 +1,6 @@
-"""T3-11 to T3-17, T3-19 to T3-22: catalog admin and public product APIs."""
+"""T3-11 to T3-17, T3-19 to T3-24, T3-27 to T3-29: catalog admin and public product APIs."""
+
+from decimal import Decimal
 
 from rest_framework.test import APITestCase
 
@@ -139,6 +141,86 @@ class CatalogAdminAPITests(APITestCase):
         body = {"selling_price": "50.00"}
         response = self.client.patch(f"{ITEMS}{item.pk}/", body, format="json")
         self.assertEqual(response.json()["stock_quantity"], 7)
+
+    def mixed_recipe(self, eggs_pct="20.00"):
+        self.eggs = make_ingredient("Eggs", cost="7.0000", unit="piece", weight_in_gm="50")
+        self.milk = make_ingredient("Milk", cost="0.0600", unit="ml", weight_in_gm="1.03")
+        rest = (100 - Decimal(eggs_pct)) / 2
+        return [
+            {"ingredient": self.flour.pk, "percentage": f"{rest:.2f}"},
+            {"ingredient": self.eggs.pk, "percentage": eggs_pct},
+            {"ingredient": self.milk.pk, "percentage": f"{rest:.2f}"},
+        ]
+
+    def test_recipe_with_mixed_units(self):  # T3-23
+        recipe = self.mixed_recipe()  # flour 40%, eggs 20%, milk 40% of 1000 g
+        response = self.client.post(ITEMS, self.item_payload(recipe=recipe), format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+        body = response.json()
+        lines = [(r["unit"], r["weight_g"], r["amount"]) for r in body["recipe"]]
+        # Eggs: 200 g = 4 pieces. Milk: 400 g / 1.03 g per ml = 388.350 ml.
+        self.assertEqual(
+            lines,
+            [
+                ("g", "400.000", "400.000"),
+                ("piece", "200.000", "4.000"),
+                ("ml", "400.000", "388.350"),
+            ],
+        )
+        # 0.04 x 400 + 7.00 x 4 + 0.06 x 388.3495... = 16 + 28 + 23.30 = 67.30 per batch of 20.
+        self.assertEqual(body["cost_price"], "3.37")
+
+    def test_unit_and_weight_are_fixed_while_recipes_use_the_ingredient(self):  # T3-24
+        make_item("Cupcake", lines=[(self.flour, "100.00")])
+        used = f"{INGREDIENTS}{self.flour.pk}/"
+        unused = f"{INGREDIENTS}{self.sugar.pk}/"
+        change = {"unit": "ml", "weight_in_gm": "1.03"}
+        self.assertEqual(self.client.patch(used, change, format="json").status_code, 400)
+        price_change = self.client.patch(used, {"cost_per_unit": "0.05"}, format="json")
+        self.assertEqual(price_change.status_code, 200)
+        self.assertEqual(self.client.patch(unused, change, format="json").status_code, 200)
+
+    def test_weight_in_gm_rules(self):  # T3-27
+        def create(name, **fields):
+            body = {"name": name, "cost_per_unit": "1.0000", **fields}
+            return self.client.post(INGREDIENTS, body, format="json")
+
+        self.assertEqual(create("Egg", unit="piece").status_code, 400)  # weight required
+        self.assertEqual(create("Salt", unit="g", weight_in_gm="2").status_code, 400)
+        self.assertEqual(create("Yolk", unit="piece", weight_in_gm="0").status_code, 400)
+        egg = create("Egg", unit="piece", weight_in_gm="50")
+        salt = create("Salt", unit="g")
+        self.assertEqual((egg.status_code, egg.json()["weight_in_gm"]), (201, "50.000"))
+        self.assertEqual((salt.status_code, salt.json()["weight_in_gm"]), (201, "1.000"))
+
+    def test_piece_percentage_must_give_whole_pieces(self):  # T3-28
+        recipe = self.mixed_recipe(eggs_pct="3.00")  # 30 g: 0.6 of a 50 g egg
+        response = self.client.post(ITEMS, self.item_payload(recipe=recipe), format="json")
+        self.assertEqual(response.status_code, 400)
+        message = str(response.json()["error"]["details"]["recipe"])
+        self.assertIn("Eggs: 3.00% is 0.6 pieces", message)
+        self.assertIn("5.00% (1)", message)
+        self.assertFalse(BakeryItem.objects.exists())
+
+        item = make_item("Muffin", lines=[(self.flour, "100.00")], batch_size="1000")
+        replace = self.client.put(f"{ITEMS}{item.pk}/recipe/", {"recipe": recipe}, format="json")
+        self.assertEqual(replace.status_code, 400)
+
+    def test_batch_size_change_keeps_pieces_whole(self):  # T3-29
+        recipe = self.mixed_recipe()  # 4 eggs in 1000 g
+        item = self.client.post(ITEMS, self.item_payload(recipe=recipe), format="json").json()
+        url = f"{ITEMS}{item['id']}/"
+        # 20% of 1100 g is 4.4 eggs; 20% of 1250 g is 5.
+        for size, status in (("1100", 400), ("1250", 200)):
+            response = self.client.patch(url, {"batch_size": size}, format="json")
+            self.assertEqual(response.status_code, status, size)
+
+    def test_item_list_queries_do_not_grow_with_recipes(self):
+        for n in range(3):
+            make_item(f"Item {n}", lines=[(self.flour, "60.00"), (self.sugar, "40.00")])
+        with self.assertNumQueries(3):  # count, items, recipe lines with ingredients
+            response = self.client.get(ITEMS)
+        self.assertEqual(response.json()["results"][0]["recipe"][0]["weight_g"], "300.000")
 
 
 class ProductPublicAPITests(APITestCase):

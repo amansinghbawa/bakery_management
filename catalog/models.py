@@ -5,7 +5,8 @@ from decimal import Decimal
 from django.core.validators import MinValueValidator
 from django.db import models
 
-from catalog.costing import cost_price, margin_percent
+from catalog.costing import cost_price, line_amount, line_weight, margin_percent
+from catalog.validators import validate_weight_in_gm
 from common.models import TimeStampedModel
 
 ZERO = Decimal("0")
@@ -19,6 +20,15 @@ class Ingredient(TimeStampedModel):
 
     name = models.CharField(max_length=100, unique=True)
     unit = models.CharField(max_length=10, choices=Unit.choices, default=Unit.GRAM)
+    # Weight of one unit in grams: 1 for g; what one millilitre or one piece weighs otherwise
+    # (an egg is about 50 g). Recipe percentages are shares of a batch weight, so this converts
+    # each line's grams into the ingredient's own unit for costing.
+    weight_in_gm = models.DecimalField(
+        max_digits=10,
+        decimal_places=3,
+        default=Decimal("1"),
+        validators=[MinValueValidator(Decimal("0.001"))],
+    )
     # Four places: a gram of flour can cost less than one paisa.
     cost_per_unit = models.DecimalField(
         max_digits=12, decimal_places=4, validators=[MinValueValidator(ZERO)]
@@ -31,17 +41,23 @@ class Ingredient(TimeStampedModel):
             models.CheckConstraint(
                 condition=models.Q(cost_per_unit__gte=0), name="ingredient_cost_non_negative"
             ),
+            models.CheckConstraint(
+                condition=models.Q(weight_in_gm__gt=0), name="ingredient_weight_positive"
+            ),
         ]
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        validate_weight_in_gm(self.unit, self.weight_in_gm)
 
 
 class BakeryItem(TimeStampedModel):
     name = models.CharField(max_length=100, unique=True)
     category = models.CharField(max_length=50, db_index=True)
     description = models.TextField(blank=True)
-    # Batch size is in the ingredients' unit (grams for most recipes).
+    # Weight of one batch in grams. Each recipe percentage is a share of it.
     batch_size = models.DecimalField(
         max_digits=10, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))]
     )
@@ -86,14 +102,15 @@ class BakeryItem(TimeStampedModel):
         super().save(*args, **kwargs)
 
     def recipe_cost_lines(self):
-        """(cost_per_unit, percentage) pairs. Uses prefetched lines when available."""
+        """(cost_per_unit, amount in the ingredient's unit). Uses prefetched lines when present."""
         return [
-            (line.ingredient.cost_per_unit, line.percentage) for line in self.recipe_lines.all()
+            (line.ingredient.cost_per_unit, line.amount_for(self.batch_size))
+            for line in self.recipe_lines.all()
         ]
 
     @property
     def cost_price(self) -> Decimal:
-        return cost_price(self.recipe_cost_lines(), self.batch_size, self.units_per_batch)
+        return cost_price(self.recipe_cost_lines(), self.units_per_batch)
 
     @property
     def margin_percent(self) -> Decimal:
@@ -125,3 +142,12 @@ class RecipeLine(models.Model):
 
     def __str__(self):
         return f"{self.bakery_item} / {self.ingredient}: {self.percentage}%"
+
+    def weight_for(self, batch_size) -> Decimal:
+        """Grams of this ingredient in a batch of batch_size grams."""
+        return line_weight(self.percentage, batch_size)
+
+    def amount_for(self, batch_size) -> Decimal:
+        """Amount in the ingredient's unit (g, ml, or whole pieces) in a batch of batch_size."""
+        ingredient = self.ingredient
+        return line_amount(self.percentage, batch_size, ingredient.weight_in_gm, ingredient.unit)

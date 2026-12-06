@@ -1,27 +1,22 @@
 from django.db import transaction
-from django.db.models import Prefetch, ProtectedError
+from django.db.models import ProtectedError
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from accounts.permissions import Code, HasCodes
-from catalog.models import BakeryItem, Ingredient, RecipeLine
+from catalog.models import BakeryItem, Ingredient
 from catalog.serializers import (
     BakeryItemAdminSerializer,
     IngredientSerializer,
     ProductPublicSerializer,
     RecipeReplaceSerializer,
+    items_with_recipe,
     replace_recipe,
 )
 from common.exceptions import error_body
 
 MANAGE = [Code.CATALOG_MANAGE]
-
-
-def items_with_recipe():
-    """One query for items and one for recipe lines with ingredients, whatever the recipe size."""
-    lines = RecipeLine.objects.select_related("ingredient")
-    return BakeryItem.objects.prefetch_related(Prefetch("recipe_lines", queryset=lines))
 
 
 class DeactivateMixin:
@@ -94,7 +89,7 @@ class BakeryItemAdminViewSet(DeactivateMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["put"])
     def recipe(self, request, pk=None):
         item = self.get_object()
-        serializer = RecipeReplaceSerializer(data=request.data)
+        serializer = RecipeReplaceSerializer(data=request.data, context={"item": item})
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             replace_recipe(item, serializer.validated_data["recipe"])
