@@ -1,10 +1,13 @@
 from rest_framework import serializers
 
+from catalog.serializers import CategoryField
 from discounts.models import DiscountRule
 from discounts.validators import validate_rule
 
 
 class DiscountRuleSerializer(serializers.ModelSerializer):
+    category = CategoryField(required=False, allow_null=True)
+
     class Meta:
         model = DiscountRule
         fields = [

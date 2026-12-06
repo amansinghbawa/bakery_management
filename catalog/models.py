@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models.functions import Lower
 
 from catalog.costing import cost_price, line_amount, line_weight, margin_percent
 from catalog.validators import validate_weight_in_gm
@@ -53,9 +54,26 @@ class Ingredient(TimeStampedModel):
         validate_weight_in_gm(self.unit, self.weight_in_gm)
 
 
+class Category(TimeStampedModel):
+    """Master data for items and category discount rules. A name is unique ignoring case, so
+    "Cakes" and "cakes" cannot both exist, and a rule can only name a category that exists."""
+
+    name = models.CharField(max_length=50)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "categories"
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="category_name_unique_ci"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class BakeryItem(TimeStampedModel):
     name = models.CharField(max_length=100, unique=True)
-    category = models.CharField(max_length=50, db_index=True)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="items")
     description = models.TextField(blank=True)
     # Weight of one batch in grams. Each recipe percentage is a share of it.
     batch_size = models.DecimalField(

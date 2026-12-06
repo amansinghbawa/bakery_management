@@ -125,7 +125,7 @@ def _create(customer, merged, key, digest):
         LineInput(
             index=n,
             bakery_item_id=i,
-            category=items[i].category,
+            category_id=items[i].category_id,
             unit_price=items[i].selling_price,
             quantity=q,
         )

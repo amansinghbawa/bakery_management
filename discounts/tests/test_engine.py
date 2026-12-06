@@ -14,9 +14,12 @@ from discounts.engine import LineInput, RuleInput, compute_discounts
 D = Decimal
 
 
-def line(price="45.00", qty=6, item=1, category="cakes", index=0):
+CAKES, BREAD = 1, 2  # category ids
+
+
+def line(price="45.00", qty=6, item=1, category=CAKES, index=0):
     return LineInput(
-        index=index, bakery_item_id=item, category=category, unit_price=D(price), quantity=qty
+        index=index, bakery_item_id=item, category_id=category, unit_price=D(price), quantity=qty
     )
 
 
@@ -38,7 +41,7 @@ def rule(
         discount_type=kind,
         value=D(value),
         applies_to=applies_to,
-        category=category,
+        category_id=category,
         bakery_item_id=item,
         min_quantity=min_qty,
         min_order_total=D(min_total),
@@ -72,11 +75,11 @@ class EngineTests(SimpleTestCase):
 
     def test_category_rule(self):  # T5-05
         lines = [
-            line("10.00", 1, item=1, category="cakes", index=0),
-            line("10.00", 1, item=2, category="bread", index=1),
+            line("10.00", 1, item=1, category=CAKES, index=0),
+            line("10.00", 1, item=2, category=BREAD, index=1),
         ]
         self.assertEqual(
-            amounts(lines, [rule(applies_to="CATEGORY", category="Cakes")]), [D("1.00"), D("0.00")]
+            amounts(lines, [rule(applies_to="CATEGORY", category=CAKES)]), [D("1.00"), D("0.00")]
         )
 
     def test_item_rule(self):  # T5-06
