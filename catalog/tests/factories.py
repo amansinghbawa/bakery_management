@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 from accounts.models import User
-from catalog.models import BakeryItem, Ingredient, RecipeLine
+from catalog.models import BakeryItem, Category, Ingredient, RecipeLine
 
 PASSWORD = "correct-horse-battery-42"
 
@@ -28,6 +28,11 @@ def make_ingredient(name="Flour", cost="0.0400", unit="g", weight_in_gm="1"):
     )
 
 
+def make_category(name="cakes"):
+    category = Category.objects.filter(name__iexact=name).first()
+    return category or Category.objects.create(name=name)
+
+
 def make_item(
     name="Cupcake",
     price="30.00",
@@ -40,7 +45,7 @@ def make_item(
 ):
     item = BakeryItem.objects.create(
         name=name,
-        category=category,
+        category=make_category(category) if isinstance(category, str) else category,
         batch_size=Decimal(batch_size),
         units_per_batch=units,
         selling_price=Decimal(price),

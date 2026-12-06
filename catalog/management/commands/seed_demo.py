@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from accounts.models import User
-from catalog.models import BakeryItem, Ingredient, RecipeLine
+from catalog.models import BakeryItem, Category, Ingredient, RecipeLine
 
 # name, unit, weight of one unit in grams, cost per unit
 INGREDIENTS = [
@@ -79,11 +79,17 @@ class Command(BaseCommand):
                     "cost_per_unit": Decimal(cost),
                 },
             )
+        categories = {}
+        for name in sorted({row[1] for row in ITEMS}):
+            categories[name] = (
+                Category.objects.filter(name__iexact=name).first()
+                or Category.objects.create(name=name)
+            )
         for name, category, batch, units, price, stock, recipe in ITEMS:
             item, created = BakeryItem.objects.get_or_create(
                 name=name,
                 defaults={
-                    "category": category,
+                    "category": categories[category],
                     "batch_size": Decimal(batch),
                     "units_per_batch": units,
                     "selling_price": Decimal(price),
