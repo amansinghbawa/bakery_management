@@ -76,7 +76,7 @@ No `.env` is needed locally: development defaults apply (`config.settings.dev`).
 | `demo_admin` | ADMIN, staff, superuser | `demo-pass-12345` |
 | `demo_customer` | CUSTOMER | `demo-pass-12345` |
 
-Plus five ingredients, three items with stock (Chocolate Cupcake, Butter Croissant, Plain Bread), and the rule "Cupcake 10% off (6 or more)".
+Plus six ingredients (grams, plus Eggs by the piece and Milk in ml), four items with stock (Chocolate Cupcake, Butter Croissant, Plain Bread, Vanilla Sponge), and the rule "Cupcake 10% off (6 or more)".
 
 ## API
 
@@ -117,12 +117,14 @@ ADMIN=$(curl -s -X POST $API/auth/token/ -H 'Content-Type: application/json' \
   -d '{"username": "demo_admin", "password": "demo-pass-12345"}' | python3 -c 'import sys, json; print(json.load(sys.stdin)["access"])')
 
 # Admin: create an ingredient, then an item whose recipe totals 100.00
-# (ingredient 1 is seeded by seed_demo; MILK is the id of the ingredient just created)
-MILK=$(curl -s -X POST $API/admin/ingredients/ -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
-  -d '{"name": "Milk", "unit": "ml", "cost_per_unit": "0.0600"}' | python3 -c 'import sys, json; print(json.load(sys.stdin)["id"])')
+# (ingredient 1 is seeded by seed_demo; CREAM is the id of the ingredient just created)
+# Percentages are shares of the batch weight in grams; weight_in_gm is what one unit weighs
+# (1 for g; required for ml and piece). A piece line must give whole pieces.
+CREAM=$(curl -s -X POST $API/admin/ingredients/ -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+  -d '{"name": "Cream", "unit": "ml", "weight_in_gm": "1.010", "cost_per_unit": "0.2000"}' | python3 -c 'import sys, json; print(json.load(sys.stdin)["id"])')
 curl -s -X POST $API/admin/bakery-items/ -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
   -d '{"name": "Milk Bun", "category": "bread", "batch_size": "1000", "units_per_batch": 20, "selling_price": "25.00",
-       "recipe": [{"ingredient": 1, "percentage": "70.00"}, {"ingredient": '"$MILK"', "percentage": "30.00"}]}'
+       "recipe": [{"ingredient": 1, "percentage": "70.00"}, {"ingredient": '"$CREAM"', "percentage": "30.00"}]}'
 
 # Admin: restock an item (returns the new stock_quantity)
 curl -s -X POST $API/admin/bakery-items/1/stock/ -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
@@ -140,7 +142,7 @@ Bill example (the order above). `created_at_local` is in the business timezone, 
  "subtotal": "270.00", "discount_total": "27.00", "grand_total": "243.00"}
 ```
 
-Key behaviour: prices come from the server only; the whole order is rejected if any line lacks stock (409 `insufficient_stock`); a replayed `Idempotency-Key` returns the original order (200) and a different payload with the same key is 409; customers never see cost fields; admins see cost and margin per line.
+Key behaviour: prices come from the server only; the whole order is rejected if any line lacks stock (409 `insufficient_stock`); a replayed `Idempotency-Key` returns the original order (200) and a different payload with the same key is 409; customers never see cost fields; admins see cost, and margin after discounts per line and per order.
 
 ## Postman
 
@@ -155,14 +157,14 @@ npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.po
 ## Tests and checks
 
 ```bash
-python manage.py test --settings=config.settings.test             # 131 tests (SQLite skips 2 PostgreSQL-only tests)
+python manage.py test --settings=config.settings.test             # 153 tests (SQLite skips 7 PostgreSQL-only tests)
 coverage run manage.py test --settings=config.settings.test && coverage report
 ruff check .
 python manage.py makemigrations --check --dry-run
 scripts/test_report.sh <name>                                      # all of the above into test-results/<name>.log (git-ignored)
 ```
 
-The two concurrency tests (T4-06, T5-23) need PostgreSQL. They are skipped on SQLite and run with the Docker test command above. Coverage is 97% overall.
+The seven concurrency tests (T3-25, T3-26, T4-06, T5-23, T5-39, T6-17, T6-18) need PostgreSQL. They are skipped on SQLite and run with the Docker test command above. Coverage is 97% overall.
 
 ## Configuration
 

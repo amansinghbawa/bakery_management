@@ -37,6 +37,7 @@ These were not left to the AI:
 | Permission bundles | Matrix test written from the plan's endpoint table, not from the code | Item 6: code brought in line with the plan |
 | Dockerfile and `.env.example` | Compose config check; parsing check; the developer's Docker run | Items 8 and 10 |
 | Application code and docs | Dev testing: a module-by-module walkthrough, response types compared, every documented command run | Items 11 to 14, each fixed in its own branch with a test |
+| Concurrency, recipe units, and margins | Assignment review | Items 15 to 20, each fixed in its own branch with a regression test; the concurrency tests run on PostgreSQL and fail on the previous code |
 | Git operations | Staged-diff check before each commit | Commits contain only the intended paths |
 
 The matrix test is the clearest example of the developer's approach. A test written from the code only confirms the code. Writing it from the plan's table checks the code against the intent, and it kept ADMIN out of the customer endpoints.
@@ -55,16 +56,16 @@ What happened to the AI's proposals under the developer's review:
 ## 5. Limits that shaped the work
 
 - **No Docker in the AI sandbox.** Compose files were validated with `docker compose config`, and the container start path (entrypoint, gunicorn, health check) was run directly. The developer ran `docker compose up` on their own machine, which confirmed the image and settled item 10. The Docker test cases are run there.
-- **SQLite in the sandbox.** The two concurrency tests (T4-06, T5-23) need PostgreSQL. They are skipped locally and run in Docker.
+- **SQLite in the sandbox.** The seven concurrency tests (T3-25, T3-26, T4-06, T5-23, T5-39, T6-17, T6-18) need PostgreSQL. They are skipped locally and run in Docker.
 
 ## 6. Numbers
 
 | Measure | Value |
 |---|---|
-| Prompts logged | 21 |
-| Decisions recorded | 16 ([decision log](decision-log.md)) |
-| Planned test cases | 111 across 9 tasks |
-| Automated tests in the suite | 131 (`manage.py test`: OK, 2 skipped on SQLite) |
+| Prompts logged | 22 |
+| Decisions recorded | 17 ([decision log](decision-log.md)) |
+| Planned test cases | 129 across 9 tasks |
+| Automated tests in the suite | 153 (`manage.py test`: OK, 7 skipped on SQLite; all pass on PostgreSQL) |
 | Postman collection | 41 requests, 74 assertions |
-| Issues caught by the developer's checks | 14, all fixed: 2 by live runs, 4 by dev testing |
+| Issues caught | 20, all fixed: 14 by the developer's checks (2 by live runs, 4 by dev testing), 6 by the assignment review |
 | Plan gaps closed before code | 7 |

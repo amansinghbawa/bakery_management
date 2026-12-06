@@ -5,7 +5,7 @@ How AI (Claude) was used to build this project, and how its output was checked.
 | File | What it holds |
 |---|---|
 | [`ai-collaboration.md`](ai-collaboration.md) | Start here. Phase by phase: what the developer did, what Claude did, the developer's checkpoint before moving on, and how AI proposals were accepted, refined, or deferred |
-| [`decision-log.md`](decision-log.md) | All 16 decisions: who raised each, the options, the choice and the reason, and where to check it |
+| [`decision-log.md`](decision-log.md) | All 17 decisions: who raised each, the options, the choice and the reason, and where to check it |
 | [`prompt-log.md`](prompt-log.md) | One entry per significant prompt: what was asked, what came back, what was verified or changed, and the decisions it led to |
 | [`design-notes/`](design-notes/) | The decisions that took real discussion, with an options table for each |
 | &nbsp;&nbsp;[`inventory-semantics.md`](design-notes/inventory-semantics.md) | What an order deducts from: finished items or ingredients |
@@ -21,12 +21,12 @@ How AI (Claude) was used to build this project, and how its output was checked.
 
 | | |
 |---|---|
-| Prompts logged | 21 |
-| Decisions recorded | 16 |
+| Prompts logged | 22 |
+| Decisions recorded | 17 |
 | Plan gaps fixed before code | 7 |
-| Automated tests | 131 (2 PostgreSQL-only, skipped on SQLite) |
+| Automated tests | 153 (7 PostgreSQL-only, skipped on SQLite) |
 | Postman collection | 41 requests and 74 assertions, each request with status and error-code checks |
-| Issues in AI output caught by the developer's checks | 14, all fixed before submission |
+| Issues in AI output caught by checks | 20, all fixed before submission: 14 by the developer's checks, 6 by the assignment review |
 
 ## Working method
 
@@ -40,4 +40,4 @@ How AI (Claude) was used to build this project, and how its output was checked.
 
 ## Limits of this environment
 
-Docker was not available in the AI sandbox. Compose files were validated with the Compose CLI, and the container start path was run directly (entrypoint, gunicorn, health check). The developer then ran `docker compose up` on their own machine to confirm the image (item 10 in `reviews/bugs-caught.md`). The Docker test cases and the two PostgreSQL-only concurrency tests run on a machine with Docker.
+Docker was not available in the AI sandbox. Compose files were validated with the Compose CLI, and the container start path was run directly (entrypoint, gunicorn, health check). The developer then ran `docker compose up` on their own machine to confirm the image (item 10 in `reviews/bugs-caught.md`). The Docker test cases and the seven PostgreSQL-only concurrency tests run on a machine with Docker.

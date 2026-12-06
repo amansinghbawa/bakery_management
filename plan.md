@@ -323,7 +323,7 @@ bakery/
 
 ## 9. Testing Plan
 
-Run with `python manage.py test` locally and `docker compose run --rm web python manage.py test --settings=config.settings.test` in Docker. The two PostgreSQL-only concurrency tests run only with the Docker command.
+Run with `python manage.py test` locally and `docker compose run --rm web python manage.py test --settings=config.settings.test` in Docker. The seven PostgreSQL-only concurrency tests run only with the Docker command.
 
 **Unit tests**
 - Recipe percentage validation: sums of 99.99, 100, and 100.01 are handled correctly; zero, negative, and duplicate ingredients are rejected; an empty recipe is rejected.
@@ -416,7 +416,7 @@ Each item in the assignment, with the code that covers it and the tests that che
 | Customer views own order history | `orders/views.py` `OrderViewSet` | T5-27, T5-28 |
 | Token-based auth with role-based permissions | `accounts/permissions.py` `HasCodes`, simplejwt settings | T2-11, T2-18 to T2-21, T7-02 |
 | Customers cannot access admin APIs | `HasCodes` with default deny | T3-16, T5-36, T7-02 |
-| Django Admin configured for master data | `*/admin.py`, `accounts/admin_site.py` | T6-01 to T6-07, T6-09, T6-10, T6-12 |
+| Django Admin configured for master data | `*/admin.py`, `accounts/admin_site.py` | T6-01 to T6-07, T6-09, T6-10, T6-12, T6-19 to T6-22 |
 | Docker setup | `Dockerfile`, `docker-compose.yml`, `scripts/` | Startup checks without Docker (T8-01 to T8-11 need Docker) |
 | One additional feature (discount rules) | `discounts/` | T5-01 to T5-11, T5-32, T5-35, T5-36 |
 | Unit tests: recipe percentages, multi-product bills, feature logic | `catalog/tests/`, `orders/tests/`, `discounts/tests/` | T3-01 to T3-10, T5-12, T5-01 to T5-11 |

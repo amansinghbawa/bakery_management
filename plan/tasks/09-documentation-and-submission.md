@@ -36,6 +36,7 @@
 ## Notes
 
 - T9-01 (fresh clone, README local steps, README curl examples, full Postman run): passed. The full suite passes on the final branch: 131 tests, 2 skipped on SQLite.
+- After the review fixes (items 15 to 20 in `ai-artifacts/reviews/bugs-caught.md`): 153 tests; on SQLite 7 PostgreSQL-only tests are skipped; on PostgreSQL in Docker all 153 pass. Coverage 97%.
 - T9-02 (Docker steps) needs a machine with Docker.
 - T9-03: 41 requests, 74 assertions, 0 failed.
 - T9-05: no `.env`, `.idea`, `*.docx`, or `db.sqlite3` is tracked. Every task branch has its own commits; the branches are stacked so the last one holds the whole project.

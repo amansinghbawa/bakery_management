@@ -29,6 +29,7 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 | D14 | Redact secrets in every log, including access and dev server logs | Developer's checks (log review, live run) | P18 |
 | D15 | Image must not depend on host file modes | Developer's checks (Docker run on the developer's machine) | P19 |
 | D16 | Final plan in `chore/bootstrap`; each Django app created in its own task branch | Developer | P6 |
+| D17 | Recipes stay in percentages; ingredients state the weight of one unit; piece lines give whole pieces | Developer, from options (assignment review) | P22 |
 
 ## Entries
 
@@ -147,3 +148,11 @@ Each was found by a check the developer required and fixed before submission. De
 - **Why.** Each pull request introduces one app from its first file, so no diff refers to code that does not exist yet. The plan is settled before code, so later branches change only their own task's status and notes.
 - **Custom user model.** Django needs `AUTH_USER_MODEL` before the first migration. `accounts` arrives in task 02 with the custom `User` in place, and bootstrap has no app models, so no database is ever built on the default user.
 - **Check.** `git ls-tree -r --name-only chore/bootstrap` lists no app folders; each task pull request adds its app.
+
+### D17. Recipe units: percentages with a weight per unit
+
+- **Context.** The assignment review found recipe costing ambiguous across units: a line's grams were multiplied by a cost per millilitre or per egg (item 16 in [`reviews/bugs-caught.md`](reviews/bugs-caught.md)).
+- **Options.** (a) Store a quantity per line in the ingredient's own unit and derive the percentage for display. (b) Keep the percentage as the input and give each ingredient the weight of one unit in grams. (c) A separate recipe entity with yields and unit conversions.
+- **Chosen.** (b). `Ingredient.weight_in_gm` (1 for g, required for ml and piece) converts a line's share of the batch weight into its own unit before the cost per unit applies. A piece line must be the two-place rounding of a whole count of pieces; the API names the nearest valid values, and the Django Admin offers them as a dropdown. Unit and weight are fixed while a recipe uses the ingredient.
+- **Why.** The brief asks for recipes as percentages that total 100%, so the percentage stays the input and the validation the brief describes stays as it is. (a) changes the input the brief defines; (c) adds an entity the brief does not need. The cost of (b): a percentage of a piece ingredient has to match a whole count, which the dropdown and the error message make practical.
+- **Check.** T3-08, T3-23, T3-24, T3-27 to T3-29, T6-19 to T6-22; `seed_demo`'s Vanilla Sponge uses grams, ml, and pieces in one recipe.
