@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from catalog.models import BakeryItem, Ingredient, RecipeLine
-from catalog.validators import validate_recipe_percentages
+from catalog.validators import validate_active_ingredients, validate_recipe_percentages
 from common.exceptions import InsufficientStock
 from inventory.services import adjust_stock
 
@@ -48,8 +48,8 @@ class RecipeLineFormSet(forms.BaseInlineFormSet):
         super().clean()
         if any(self.errors):
             return
-        lines = [
-            (form.cleaned_data["ingredient"].pk, form.cleaned_data["percentage"])
+        kept = [
+            form.cleaned_data
             for form in self.forms
             if form.cleaned_data
             and not form.cleaned_data.get("DELETE")
@@ -57,7 +57,9 @@ class RecipeLineFormSet(forms.BaseInlineFormSet):
             and form.cleaned_data.get("percentage") is not None
         ]
         try:
-            validate_recipe_percentages(lines)  # the same validator as the API
+            # The same validators as the API.
+            validate_recipe_percentages([(d["ingredient"].pk, d["percentage"]) for d in kept])
+            validate_active_ingredients([d["ingredient"] for d in kept])
         except ValidationError as exc:
             raise forms.ValidationError(exc.messages) from exc
 
