@@ -160,4 +160,4 @@ scripts/     container entrypoint, test report
 
 ## How AI was used
 
-The project was built with Claude as a pair programmer: planning from the assignment document, design, task breakdown, implementation task by task, tests, and live checks. Every change was run against the test suite and, for each task, against a live server with the Postman collection. See [`ai-artifacts/`](ai-artifacts/) for the prompt log, design notes, the list of bugs the tests and live runs caught, and the demo script.
+The project was built with Claude as a pair programmer: planning from the assignment document, design, task breakdown, implementation task by task, tests, and live checks. Every change was run against the test suite and, for each task, against a live server with the Postman collection. See [`ai-artifacts/`](ai-artifacts/) for how the work was split between the developer and the AI ([`ai-collaboration.md`](ai-artifacts/ai-collaboration.md)), every design decision with its options and reason ([`decision-log.md`](ai-artifacts/decision-log.md)), the prompt log, design notes, the plan review, the list of bugs the tests and live runs caught, and the demo script.

@@ -1,14 +1,14 @@
 # Prompt Log
 
-One entry per significant prompt. "Verified" says how the output was checked.
+One entry per significant prompt. "Verified" says how the output was checked. "Decisions" links to [`decision-log.md`](decision-log.md).
 
 ## How prompts were written
 
-- **Ask for the plan, not the code.** Early prompts asked for plans, designs, and task tables (P1 to P7). Code was requested only once there was a task file with a test table to build against.
-- **Ask why, not only what.** "What else should we consider, and why" (P5) produced options with trade-offs, so the choice stayed with the developer.
-- **Cross-check the AI's output.** P2 had the draft plan checked against the brief before design started; the result is in [`reviews/plan-review.md`](reviews/plan-review.md).
-- **Ask to remove.** P7 asked to keep only what the brief needs. Without it the plan would have kept growing.
-- **Ask for evidence.** "Show test results" (P10) and "test, and store logs" (P14) meant every claim of "done" came with a log.
+- **Ask for the plan, not the code.** Early prompts asked for plans, designs, and task tables (P1 to P9). Code was requested only once there was a task file with a test table to build against.
+- **Ask why, not only what.** "What else should we consider, and why" (P5) and "Is failing closed acceptable?" (P6) produced options with trade-offs, so the choice stayed with the developer.
+- **Ask for a cross-check of the AI's own output.** P2 asked Claude to check its first plan against the brief; it found the gaps in [`reviews/plan-review.md`](reviews/plan-review.md).
+- **Ask to remove.** P9 asked to keep only what the brief needs. Without it the plan would have kept growing.
+- **Ask for evidence.** "Show test results" (P12) and "test, and store logs" (P16) meant every claim of "done" came with a log.
 
 ## Log
 
