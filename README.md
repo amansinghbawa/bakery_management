@@ -89,7 +89,7 @@ Roles are separate by design: customers get 403 on every `admin/` endpoint, and 
 | Auth | `POST auth/register/`, `POST auth/token/`, `POST auth/token/refresh/`, `GET PATCH auth/me/` | Anyone / signed in |
 | Products | `GET products/` (`?category=`, `?search=`), `GET products/{id}/` | Customer |
 | Orders | `POST orders/` (`Idempotency-Key` header), `GET orders/`, `GET orders/{id}/`, `GET orders/{id}/bill/` | Customer, own orders only |
-| Catalog | `admin/ingredients/`, `admin/bakery-items/` (GET, POST, PATCH), `PUT admin/bakery-items/{id}/recipe/`, `POST .../{id}/deactivate/`, `DELETE admin/bakery-items/{id}/` | Admin |
+| Catalog | `admin/categories/` (GET, POST, PATCH, DELETE; 409 while in use), `admin/ingredients/`, `admin/bakery-items/` (GET, POST, PATCH), `PUT admin/bakery-items/{id}/recipe/`, `POST .../{id}/deactivate/`, `DELETE admin/bakery-items/{id}/` | Admin |
 | Inventory | `POST admin/bakery-items/{id}/stock/` (`{"delta": 12}`; negative to correct; below zero is 409) | Admin |
 | Discounts | `admin/discount-rules/` (GET, POST, PATCH, DELETE) | Admin |
 | Orders (admin) | `GET admin/orders/` (`?customer=`, `?date_from=`, `?date_to=`), `GET admin/orders/{id}/` | Admin |
@@ -118,6 +118,7 @@ ADMIN=$(curl -s -X POST $API/auth/token/ -H 'Content-Type: application/json' \
 
 # Admin: create an ingredient, then an item whose recipe totals 100.00
 # (ingredient 1 is seeded by seed_demo; CREAM is the id of the ingredient just created)
+# category is the name of an existing category (seed_demo creates cakes, pastry, bread; case is ignored).
 # Percentages are shares of the batch weight in grams; weight_in_gm is what one unit weighs
 # (1 for g; required for ml and piece). A piece line must give whole pieces.
 CREAM=$(curl -s -X POST $API/admin/ingredients/ -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
@@ -157,7 +158,7 @@ npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.po
 ## Tests and checks
 
 ```bash
-python manage.py test --settings=config.settings.test             # 153 tests (SQLite skips 7 PostgreSQL-only tests)
+python manage.py test --settings=config.settings.test             # 162 tests (SQLite skips 7 PostgreSQL-only tests)
 coverage run manage.py test --settings=config.settings.test && coverage report
 ruff check .
 python manage.py makemigrations --check --dry-run

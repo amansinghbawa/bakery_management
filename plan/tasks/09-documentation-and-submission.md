@@ -44,7 +44,6 @@
 - 9.6: the submission commit is tagged `submission-v1` (local tag; push it with the branches).
 - Dev testing before submission (a code walkthrough and every documented command run as written) found four issues, items 11 to 14 in `ai-artifacts/reviews/bugs-caught.md`. Each was fixed as a new commit in the branch where it started.
 - `requirement.md` and `concepts.md` were added to the repository here.
-- Task 01 item 1.11 (PyCharm `main.py`): the file was never committed, so the repository is clean; it is still in the local working copy.
 
 ## Review checklist
 

@@ -40,15 +40,8 @@ Use `ai-artifacts/reviews/bugs-caught.md`, item 4 (history order) or item 10 (co
 
 Tests: T5-14 (one short line rejects everything), T5-13 (stock deducted for every line), T4-06 and T5-23 (concurrency, PostgreSQL, run with the Docker test command).
 
-## 5. How decisions were made (2 min, if asked)
+## 5. How decisions were made (2 min)
 
 - `ai-artifacts/ai-collaboration.md` section 4: accepted, refined, and deferred AI proposals.
 - Pick one decision and walk it: D06 (one locked stock service instead of each caller writing stock) or D13 (ADMIN bundle, held to the plan by a test written from the plan).
 - `ai-artifacts/reviews/plan-review.md`: seven gaps closed before any code, and the runtime checks added beyond it.
-
-## 6. Questions to be ready for
-
-- Why deduct finished items, not ingredients? `design-notes/inventory-semantics.md`.
-- Why does one discount win instead of stacking? `design-notes/discounts-and-money.md`.
-- Why can admins not place orders? `design-notes/permissions.md`.
-- What is not built? The best-seller report (discount rules were chosen as the extra feature) and the scaling items in `plan.md` section 12.

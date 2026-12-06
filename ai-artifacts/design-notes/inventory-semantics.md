@@ -12,7 +12,7 @@
 
 **Chosen.** Finished items. Ingredients stay catalog data for recipes and costing; their stock is not tracked, because the brief does not need it.
 
-**Kept open.** The model stores `batch_size` and `units_per_batch` on each item, which is what ingredient deduction would need. Adding it means a stock column on ingredients and one more loop inside `deduct_stock()`, under the same lock and in the same transaction. The assumption is open question 1 in `plan.md` section 13, so the reviewer can say which reading they meant.
+**Kept open.** The model stores `batch_size` and `units_per_batch` on each item, which is what ingredient deduction would need. Adding it means a stock column on ingredients and one more loop inside `deduct_stock()`, under the same lock and in the same transaction. The assumption is open question 1 in `plan.md` section 13.
 
 **How this was decided.** The ambiguity was identified at the planning stage (P1), and the options were weighed before any model was written. The developer chose finished items with the extension path, and recorded the choice as an explicit assumption in the plan rather than leaving it implicit in the code.
 

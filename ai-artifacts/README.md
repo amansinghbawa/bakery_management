@@ -24,7 +24,7 @@ How AI (Claude) was used to build this project, and how its output was checked.
 | Prompts logged | 22 |
 | Decisions recorded | 17 |
 | Plan gaps fixed before code | 7 |
-| Automated tests | 153 (7 PostgreSQL-only, skipped on SQLite) |
+| Automated tests | 162 (7 PostgreSQL-only, skipped on SQLite) |
 | Postman collection | 41 requests and 74 assertions, each request with status and error-code checks |
 | Issues in AI output caught by checks | 20, all fixed before submission: 14 by the developer's checks, 6 by the assignment review |
 

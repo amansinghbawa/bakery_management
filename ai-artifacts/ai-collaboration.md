@@ -65,7 +65,7 @@ What happened to the AI's proposals under the developer's review:
 | Prompts logged | 22 |
 | Decisions recorded | 17 ([decision log](decision-log.md)) |
 | Planned test cases | 129 across 9 tasks |
-| Automated tests in the suite | 153 (`manage.py test`: OK, 7 skipped on SQLite; all pass on PostgreSQL) |
+| Automated tests in the suite | 162 (`manage.py test`: OK, 7 skipped on SQLite; all pass on PostgreSQL) |
 | Postman collection | 41 requests, 74 assertions |
 | Issues caught | 20, all fixed: 14 by the developer's checks (2 by live runs, 4 by dev testing), 6 by the assignment review |
 | Plan gaps closed before code | 7 |

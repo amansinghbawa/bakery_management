@@ -35,7 +35,7 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
 ### D01. Plan, design, and tasks before any code
 
-- **Context.** The brief asks for a `plan.md` and a follow-up discussion where every part must be explained. Code generated straight from a brief is hard to defend line by line.
+- **Context.** The brief asks for a `plan.md` in the repository.
 - **Options.** (a) Start coding and document after. (b) Plan, then design, then tasks with test tables, then code.
 - **Chosen.** (b). `plan.md` → `plan/design.md` → `plan/tasks/01` to `plan/tasks/09` with 111 planned test cases, then code from task 01.
 - **Why.** Each layer was reviewed before the next was written, so gaps were closed in prose (see [`reviews/plan-review.md`](reviews/plan-review.md)) instead of in code. The test tables also gave a done condition for each task.
@@ -115,7 +115,7 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
 - **Context.** After P2 and P5 the plan had grown. The developer asked to keep only what is relevant (P7).
 - **Chosen.** `requirement.md` reduced to what shapes the build, and only the features the brief asks for are planned. Scaling ideas (caching, read replicas, PgBouncer, Celery, 2FA) are listed in the roadmap (`plan.md` section 12), not built.
-- **Why.** Each built item has to be explained in the follow-up, so the build stays within the brief.
+- **Why.** Building only what the brief asks for keeps the code, tests, and documentation smaller and easier to keep in step.
 
 ### D11. One stacked branch per task
 
