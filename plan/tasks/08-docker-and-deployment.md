@@ -46,7 +46,7 @@
 - `.env` must not use inline comments: django-environ keeps them as part of the value.
 - Python 3.10 reached end of life in October 2026. It matches the tested environment; moving to 3.12 is a follow-up. Pin base images by digest for reproducible builds.
 - Gunicorn's access log uses the path without the query string, so query values never reach access logs (task 07.5).
-- `.env.example` sets the order settings (`IDEMPOTENCY_WINDOW_HOURS`, `ORDER_MAX_LINES`, `ORDER_MAX_QTY_PER_LINE`) and the business timezone.
+- `.env.example` sets the order settings (`IDEMPOTENCY_WINDOW_HOURS`, `ORDER_MAX_LINES`) and the business timezone.
 
 ## Review checklist
 
