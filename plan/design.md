@@ -939,11 +939,9 @@ flowchart LR
     subgraph Compose["docker compose"]
         W["web<br/>gunicorn, non-root,<br/>HEALTHCHECK /healthz/"]
         D[("db<br/>postgres:16<br/>volume: pgdata")]
-        M["migrate<br/>one-off: manage.py migrate"]
         R[("redis<br/>cache and throttles<br/>no host port")]
     end
     W --> D
-    M --> D
     W --> R
     Host["Host :8000"] --> W
 ```
