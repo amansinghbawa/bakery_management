@@ -40,9 +40,17 @@ Use `ai-artifacts/reviews/bugs-caught.md`, bug 6 (history order) or bug 2 (admin
 
 Tests: T5-14 (one short line rejects everything), T5-13 (ledger rows with order reference), T4-06 and T5-23 (concurrency, PostgreSQL, run with the Docker test command).
 
-## 5. Questions to be ready for
+## 5. How decisions were made (2 min, if asked)
+
+- `ai-artifacts/ai-collaboration.md` section 4: accepted, changed, and rejected AI proposals.
+- Pick one changed decision and walk it: D10 (fail closed → hybrid, raised by the developer's question) or D19 (ADMIN bundle, forced by a test written from the plan).
+- `ai-artifacts/reviews/plan-review.md`: nine gaps fixed before any code, and what only live runs could find.
+
+## 6. Questions to be ready for
 
 - Why a ledger plus a counter? Fast reads from the counter, audit and invariant check from the ledger.
 - What happens when Redis is down? `design-notes/hybrid-login-protection.md`.
+- Why deduct finished items, not ingredients? `design-notes/inventory-semantics.md`.
+- Why does one discount win instead of stacking? `design-notes/discounts-and-money.md`.
 - Why can admins not place orders? `design-notes/permissions.md`.
 - What is not built? Best-seller report, price and recipe audit history (`plan.md` section 12).

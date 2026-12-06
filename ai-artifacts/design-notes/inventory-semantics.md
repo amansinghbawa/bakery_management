@@ -1,0 +1,19 @@
+# What an order deducts from
+
+**Question.** The brief says "manage inventory" and "a successful order deducts the correct quantities". It does not say whether the quantities are finished bakery items or the ingredients in their recipes.
+
+**Why it matters.** It decides which rows are locked on every order, what "insufficient stock" means, and whether recipe percentages need absolute quantities.
+
+| Option | How it works | For | Against |
+|---|---|---|---|
+| **Finished items (chosen)** | `BakeryItem.stock_quantity` drops by the ordered quantity | Customers buy items; one table to lock; stock errors are easy to explain on a bill | Ingredient stock moves only by admin restock and adjustment |
+| Ingredients | Each unit deducts `batch_size × pct / 100 ÷ units_per_batch` from each recipe ingredient | Recipes drive stock | Percentages alone give no quantity; fractional units per sale; a 409 would name milk, not cake; more rows locked per order |
+| Both | Items and ingredients drop together | Complete | Two stock rules to keep consistent; double lock contention |
+
+**Chosen.** Finished items. Ingredients have their own stock and ledger rows, restocked and adjusted by admins.
+
+**Kept open.** The model stores `batch_size` and `units_per_batch` on each item, which is what ingredient deduction would need. Adding it means one more loop inside `deduct_stock()`, under the same lock and in the same transaction. The assumption is open question 1 in `plan.md` section 13, so the reviewer can say which reading they meant.
+
+**How this was decided.** Claude raised the ambiguity while writing the first plan and proposed finished items with the extension path. The developer accepted it, and it is recorded as an assumption in the plan rather than left implicit in the code.
+
+**Where.** `inventory/services.py` (`adjust_stock`, `deduct_stock`), `orders/services.py`. Tests T4-05, T4-10, T5-13, T5-14.
