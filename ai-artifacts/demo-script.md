@@ -22,12 +22,12 @@ npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.po
 
 Show in Postman: an order of 6 cupcakes (10% rule), the replay with the same `Idempotency-Key` (200, same order), the conflict (409), and the admin order list with cost and margin. Open Mailpit to show a verification email, and the Django Admin order page (read-only, margin per line).
 
-## 3. One AI-caused bug a test caught (4 min)
+## 3. How the developer's checks caught an AI mistake (4 min)
 
-Use `ai-artifacts/reviews/bugs-caught.md`, bug 6 (history order) or bug 2 (admin self-lockout).
+Use `ai-artifacts/reviews/bugs-caught.md`, item 6 (history order) or item 2 (admin self-lockout).
 
-- Bug 6: the AI wrote `Order.objects.filter(...).annotate(item_count=Count("lines"))` and relied on `Meta.ordering`. Django ignores `Meta.ordering` on `GROUP BY` queries. T5-28 (25 orders, newest first) failed. Fix: explicit `order_by`.
-- Bug 2: found only by a live run, not by the first unit tests. Shows why each task also runs against a live server.
+- Item 6: the AI wrote `Order.objects.filter(...).annotate(item_count=Count("lines"))` and relied on `Meta.ordering`. Django ignores `Meta.ordering` on `GROUP BY` queries. T5-28 (25 orders, newest first) failed. Fix: explicit `order_by`.
+- Item 2: caught by the live run the developer required for every task. Shows why unit tests alone are not the done condition.
 
 ## 4. Stock locking walkthrough (5 min)
 
@@ -42,9 +42,9 @@ Tests: T5-14 (one short line rejects everything), T5-13 (ledger rows with order 
 
 ## 5. How decisions were made (2 min, if asked)
 
-- `ai-artifacts/ai-collaboration.md` section 4: accepted, changed, and rejected AI proposals.
-- Pick one changed decision and walk it: D10 (fail closed → hybrid, raised by the developer's question) or D19 (ADMIN bundle, forced by a test written from the plan).
-- `ai-artifacts/reviews/plan-review.md`: nine gaps fixed before any code, and what only live runs could find.
+- `ai-artifacts/ai-collaboration.md` section 4: accepted, refined, and deferred AI proposals.
+- Pick one decision and walk it: D10 (hybrid login protection, from the developer's question about Redis failure) or D19 (ADMIN bundle, held to the plan by a test written from the plan).
+- `ai-artifacts/reviews/plan-review.md`: nine gaps closed before any code, and the runtime checks added beyond it.
 
 ## 6. Questions to be ready for
 

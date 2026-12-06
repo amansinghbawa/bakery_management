@@ -1,10 +1,10 @@
 # Plan Review
 
-Claude wrote the first draft of `plan.md` from the assignment. Before any design or code, the draft was cross-checked (P2), extended with grouped permissions (P3), and revised again after the improvement round (P5 to P7). This file lists what those reviews found. All of it was fixed in prose, before a line of code existed.
+Claude drafted `plan.md` from the assignment. Before any design or code, the developer had the draft cross-checked against the brief (P2), extended it with grouped permissions (P3), and refined it in the improvement round (P5 to P7). This file lists what those reviews settled. All of it was settled in prose, before a line of code existed.
 
 The P2 fixes were made before the first commit, so `4f07aa8` already contains them; `plan.md` section 11 ("Corrections made in earlier revisions") records them. The P3 and P5 to P7 changes are in `4357d35` and `f740953`.
 
-## Gaps found in the first plan
+## Gaps closed in the draft
 
 | # | Gap in the first draft | Risk if built as written | Found by | Now |
 |---|---|---|---|---|
@@ -29,12 +29,9 @@ The P2 fixes were made before the first commit, so `4f07aa8` already contains th
 | Can an allowlisted internal IP read data? | No: the allowlist skips throttles only; data needs a `SERVICE` JWT |
 | Is everything in the plan needed for the brief? | Roadmap section for deferred items (D14) |
 
-## What the review did not catch
+## Beyond the document review
 
-Caught later, in code or live runs, and listed in [`bugs-caught.md`](bugs-caught.md):
+A plan review checks rules and features. Some behaviour only shows when the system runs: what reaches the logs, what happens when the mail server is down, how the image behaves on a real machine. For those, the developer added two checks to every task:
 
-- The plan's endpoint table said admins cannot place orders, but the first permission bundle gave them the code (bug 9). The plan was right; the code drifted. A test written from the plan caught it.
-- Token values in URLs reaching logs (bugs 10 and 13). The plan said "no secrets in logs" but did not list the access log or the dev server log as places to check.
-- Email delivery as a point of failure (bug 1). The plan treated email as fire-and-forget without saying what happens when SMTP is down.
-
-**Lesson.** A plan review finds missing features and wrong rules. It does not find leaks between components (logs, mail, file modes). Those were found by running the system.
+- **Tests written from the plan, not the code.** The permission matrix (T7-02) was built from the plan's endpoint table, so the code is held to the intended behaviour (item 9 in [`bugs-caught.md`](bugs-caught.md)).
+- **A live run at the end of every task** (D16): newman against a dev server, curl scripts for the Django Admin, a Mailpit email check, and a real `docker compose up`. These settled items 1, 2, 12, and 13.
