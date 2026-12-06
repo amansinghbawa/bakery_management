@@ -1,6 +1,6 @@
 """Task 06 tests for the catalog, discount, and order admins.
 
-Covers T6-03, T6-05 to T6-07, T6-09, and T6-10.
+Covers T6-03, T6-05 to T6-07, T6-09, T6-10, and T6-13.
 """
 
 from django.contrib import admin
@@ -72,6 +72,16 @@ class ModelAdminTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(self.formset_errors(response).strip())
+        self.assertFalse(BakeryItem.objects.filter(name="Admin Cake").exists())
+
+    def test_deactivated_ingredient_is_a_form_error(self):  # T6-13
+        self.sugar.is_active = False
+        self.sugar.save()
+        response = self.client.post(
+            ITEM_ADD, self.item_form([(self.flour, "60.00"), (self.sugar, "40.00")])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Inactive ingredients cannot be used: Sugar", self.formset_errors(response))
         self.assertFalse(BakeryItem.objects.filter(name="Admin Cake").exists())
 
     def test_restock_action_adds_stock(self):  # T6-07

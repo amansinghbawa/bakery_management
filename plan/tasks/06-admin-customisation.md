@@ -36,14 +36,15 @@
 | T6-09 | api | Order admin change view | Read-only; cost and margin fields visible |
 | T6-10 | service | DiscountRule with `valid_until` before `valid_from` | Form error |
 | T6-12 | unit | Prod settings with default admin path | Not the default path |
+| T6-13 | service | Recipe inline using a deactivated ingredient | Form error naming the ingredient |
 
 ## Notes
 
-- All subtasks done. Tests T6-01 to T6-07, T6-09, T6-10, and T6-12 are in `accounts/tests/test_admin.py` and `accounts/tests/test_admin_models.py`.
+- All subtasks done. Tests T6-01 to T6-07, T6-09, T6-10, T6-12, and T6-13 are in `accounts/tests/test_admin.py` and `accounts/tests/test_admin_models.py`.
 - Live smoke test with `seed_demo` data (every changelist, item and order pages, refused add pages, restock action) passed. The tracebacks counted in that run are Django's warning logs for the two deliberate 403 checks.
 - Admin access needs both `is_staff` and the ADMIN_SITE_ACCESS code. Django's model permissions still apply on top, so a non-superuser staff member needs model permissions (for example `view_user`).
 - The "Restock" action on bakery items reads a whole-number quantity box next to the action menu and calls `adjust_stock`, so admin stock changes take the same locked path as the API. It is all-or-nothing across the selected records.
-- The recipe inline uses `validate_recipe_percentages`, the same validator as the API. `stock_quantity`, cost price, and margin are read-only.
+- The recipe inline uses `validate_recipe_percentages` and `validate_active_ingredients`, the same validators as the API. Found in dev testing: the inline also needed the active-ingredient check added to the API in task 03, or a deactivated ingredient could still be chosen here (T6-13). `stock_quantity`, cost price, and margin are read-only.
 - The discount rule form runs the shared rule validator through `DiscountRule.clean()`.
 - `Order` and `OrderLine` refuse add, change, and delete (403), not just hide the buttons. The order page shows unit cost, line cost, and margin per line.
 - Production serves the admin at `staff-console/` by default (`DJANGO_ADMIN_PATH` overrides it).
