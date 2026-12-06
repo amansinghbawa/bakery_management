@@ -15,8 +15,9 @@ Each task maps to a branch and a milestone in `plan.md` (section 10). Design det
 | 07 | [Hardening and scalability](07-hardening-and-scalability.md) | 02, 05, 06 | `test/suite-hardening` | Done |
 | 08 | [Docker and deployment](08-docker-and-deployment.md) | 01, 07 | `chore/docker` | Done (T8 cases need Docker) |
 | 09 | [Documentation and submission](09-documentation-and-submission.md) | all | `docs/readme-postman` | Done |
+| 10 | [Bill PDF by email](10-bill-pdf-email.md) | 05, 08 | `feature/bill-pdf-email` | Done (local) |
 
-Branches are stacked in this order: `chore/bootstrap` → `feature/accounts` → `feature/catalog` → `feature/inventory` → `feature/orders` → `feature/django-admin` → `test/suite-hardening` → `chore/docker` → `docs/readme-postman`. The last branch holds the whole project.
+Branches are stacked in this order: `chore/bootstrap` → `feature/accounts` → `feature/catalog` → `feature/inventory` → `feature/orders` → `feature/django-admin` → `test/suite-hardening` → `chore/docker` → `docs/readme-postman`. The last branch holds the whole project. Task 10 is a follow-up feature on `feature/bill-pdf-email`, started from `docs/readme-postman`.
 
 Task 06 started after 02 (user admin, admin login) and was finished after 05, once the catalog, inventory, and order models existed.
 
