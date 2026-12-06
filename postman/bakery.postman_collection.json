@@ -1175,7 +1175,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"stock is 12\", () => pm.expect(pm.response.json().stock_quantity).to.eql(\"12\"));"
+                  "pm.test(\"stock is 12\", () => pm.expect(pm.response.json().stock_quantity).to.eql(12));"
                 ]
               }
             }

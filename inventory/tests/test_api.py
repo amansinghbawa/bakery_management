@@ -16,13 +16,15 @@ class StockAdjustAPITests(APITestCase):
         response = self.client.post(self.url, {"delta": 10}, format="json")
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(
-            response.json(), {"id": self.item.pk, "name": "Cupcake", "stock_quantity": "10"}
+            response.json(), {"id": self.item.pk, "name": "Cupcake", "stock_quantity": 10}
         )
 
     def test_adjustment_below_zero_is_409(self):
         response = self.client.post(self.url, {"delta": -1}, format="json")
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json()["error"]["code"], "insufficient_stock")
+        error = response.json()["error"]
+        self.assertEqual(error["code"], "insufficient_stock")
+        self.assertEqual(error["details"], {"available": 0, "requested": 1})
 
     def test_zero_delta_through_api_is_400(self):
         self.assertEqual(self.client.post(self.url, {"delta": 0}, format="json").status_code, 400)

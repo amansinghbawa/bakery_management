@@ -32,7 +32,7 @@ def adjust_stock(*, target, delta):
         if new_value < 0:
             raise InsufficientStock(
                 f"Not enough stock for {obj}.",
-                details={"available": str(obj.stock_quantity), "requested": str(-delta)},
+                details={"available": obj.stock_quantity, "requested": -delta},
             )
         obj.stock_quantity = new_value
         obj.save(update_fields=["stock_quantity", "updated_at"])

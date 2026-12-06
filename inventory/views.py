@@ -21,6 +21,6 @@ class StockAdjustView(APIView):
         serializer.is_valid(raise_exception=True)
         obj = adjust_stock(target=target, delta=serializer.validated_data["delta"])
         return Response(
-            {"id": obj.pk, "name": obj.name, "stock_quantity": str(obj.stock_quantity)},
+            {"id": obj.pk, "name": obj.name, "stock_quantity": obj.stock_quantity},
             status=status.HTTP_200_OK,
         )
