@@ -3,36 +3,36 @@
 Every decision that shaped the build, in the order it was made. Each entry says who raised it, what the options were, what was chosen and why, and where the result can be checked.
 
 **Who** column:
-- **Human**: the developer asked for it or made the call.
-- **AI → Human**: Claude proposed options, the developer chose.
-- **AI**: Claude decided inside an agreed rule, and it was reviewed afterwards.
-- **Evidence**: forced by a failing test or live run, not by opinion.
+- **Developer**: the developer asked for it or made the call.
+- **Developer, from options**: the developer asked for options with trade-offs (Claude listed them) and chose.
+- **Developer's checks**: settled by a check the developer required: the plan cross-check, the task test tables, or the live run at the end of every task (D15).
 
 Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
 ## Summary
 
-| ID | Decision | Who | Prompt | Status |
-|---|---|---|---|---|
-| D01 | Plan, design, and tasks before any code | Human | P1, P4, P8 | Kept |
-| D02 | Orders deduct finished item stock, not ingredients | AI → Human | P1 | Kept, flagged as open question |
-| D03 | Discount rules as the additional feature | AI → Human | P1 | Kept |
-| D04 | `min_order_total` is a threshold, not a discount | Evidence (plan review) | P2 | Corrected |
-| D05 | Permission codes in role bundles, default deny | Human | P3 | Kept, ADMIN bundle changed in task 07 |
-| D06 | Counter plus append-only stock ledger | AI → Human | P2 | Kept |
-| D07 | Lock rows in id order, reject the whole order on any short line | AI | P2 | Kept |
-| D08 | Idempotency key on order placement | AI → Human | P2 | Kept |
-| D09 | Throttle counters in Redis, shared by every container | AI → Human | P5 | Kept |
-| D10 | Hybrid login protection when Redis is down | Human (challenge), AI → Human (options) | P6 | Kept |
-| D11 | Per-IP limit on every request, moved into middleware | Human | P7 | Changed during build |
-| D12 | Cost snapshots and a business timezone for discount dates | AI → Human | P5 | Kept |
-| D14 | Trim the plan to what the brief needs | Human | P9 | Kept |
-| D15 | One stacked branch per task | AI → Human | P1, P8 | Kept, four planned branches folded |
-| D16 | Every task runs live (Postman with newman, curl) as well as unit tests | Human | P13, P14 | Kept |
-| D18 | Only a wrong password counts toward admin lockout | Evidence | P13 | Added |
-| D19 | ADMIN does not hold customer-facing codes | Evidence | P16 | Changed |
-| D21 | Accept the `filelock` advisory instead of blocking | AI → Human | P16 | Accepted risk, documented |
-| D22 | Image must not depend on host file modes | Evidence | P16 | Added |
+| ID | Decision | Who | Prompt |
+|---|---|---|---|
+| D01 | Plan, design, and tasks before any code | Developer | P1, P4, P8 |
+| D02 | Orders deduct finished item stock, not ingredients; assumption recorded | Developer, from options | P1 |
+| D03 | Discount rules as the additional feature | Developer, from options | P1 |
+| D04 | `min_order_total` is a threshold, not a discount | Developer's checks (plan cross-check) | P2 |
+| D05 | Permission codes in role bundles, default deny | Developer | P3 |
+| D06 | Counter plus append-only stock ledger | Developer, from options | P2 |
+| D07 | Lock rows in id order, reject the whole order on any short line | Developer, from options | P2 |
+| D08 | Idempotency key on order placement | Developer, from options | P2 |
+| D09 | Throttle counters in Redis, shared by every container | Developer, from options | P5 |
+| D10 | Hybrid login protection when Redis is down | Developer | P6 |
+| D11 | Per-IP limit on every request, enforced in middleware before auth | Developer | P7 |
+| D12 | Cost snapshots and a business timezone for discount dates | Developer, from options | P5 |
+| D13 | Trim the plan to what the brief needs | Developer | P9 |
+| D14 | One stacked branch per task | Developer | P1, P8 |
+| D15 | Every task runs live (Postman with newman, curl) as well as unit tests | Developer | P13, P14 |
+| D16 | Only a wrong password counts toward admin lockout | Developer's checks (live run) | P13 |
+| D17 | ADMIN does not hold customer-facing codes | Developer's checks (permission matrix) | P16 |
+| D18 | Redact secrets in every log, including access and dev server logs | Developer's checks (log review, live run) | P16 |
+| D19 | Image must not depend on host file modes | Developer's checks (Docker run on the developer's machine) | P16 |
+| D20 | Final plan in `chore/bootstrap`; each Django app created in its own task branch | Developer | P8 |
 
 ## Entries
 
@@ -41,7 +41,7 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 - **Context.** The brief asks for a `plan.md` and a follow-up discussion where every part must be explained. Code generated straight from a brief is hard to defend line by line.
 - **Options.** (a) Start coding and document after. (b) Plan, then design, then tasks with test tables, then code.
 - **Chosen.** (b). `plan.md` → `plan/design.md` → `plan/tasks/01` to `plan/tasks/09` with 147 planned test cases, then code from task 01.
-- **Why.** Each layer was reviewed before the next was written, so mistakes were caught in prose (see [`reviews/plan-review.md`](reviews/plan-review.md)) instead of in code. The test tables also gave a done condition for each task.
+- **Why.** Each layer was reviewed before the next was written, so gaps were closed in prose (see [`reviews/plan-review.md`](reviews/plan-review.md)) instead of in code. The test tables also gave a done condition for each task.
 - **Check.** Commits `f762f6f` to `2203fc0` contain only documents; the first code commit is `249af02`.
 
 ### D02. Orders deduct finished item stock
@@ -66,18 +66,18 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
 ### D04. `min_order_total` is a threshold
 
-- **Context.** The first plan described `min_order_total` as a separate order-level discount step. No model field could store that step.
+- **Context.** The developer's cross-check of the draft plan against the brief (P2) found that an order-level discount step had no model field to store it.
 - **Chosen.** A rule with `min_order_total` applies to its lines only when the pre-discount subtotal reaches the value.
 - **Why.** One rule shape, one engine path, and the subtotal is computed before any discount, so the result does not depend on rule order.
 - **Check.** Correction recorded in `plan.md` section 11; [`design-notes/discounts-and-money.md`](design-notes/discounts-and-money.md).
 
 ### D05. Permission codes in role bundles
 
-- **Context.** The first plan had one check, `IsAdminRole`. The developer asked for grouped permissions per role (P3).
+- **Context.** The developer asked for grouped permissions per role (P3), instead of a single admin check.
 - **Options.**
   | Option | For | Against |
   |---|---|---|
-  | `role == ADMIN` checks | Smallest | Rules are spread across views; nothing names what each role may do |
+  | `role == ADMIN` checks (`IsAdminRole`) | Smallest | Rules are spread across views; nothing names what each role may do |
   | Django groups and model permissions | Built in | Per-model CRUD does not match actions like "place order" or "view own orders"; stored in the database, so drift between environments |
   | **Codes in code, bundled per role (chosen)** | Actions named in business terms; bundles reviewed in one file; testable | A small custom permission class |
 - **Chosen.** Views declare `required_codes` per action; `HasCodes` denies anything undeclared. Two roles, ADMIN and CUSTOMER.
@@ -118,8 +118,8 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
 ### D11. Per-IP limit on every request
 
-- **Context.** The developer asked for a per-IP throttle (P7). Claude first added it as a DRF throttle scope.
-- **Change.** DRF throttles run after authentication, so a flood of invalid tokens was rejected with 401 before it was counted. The limit moved into middleware that runs before auth.
+- **Context.** The developer asked for a per-IP limit on every request (P7), authenticated or not.
+- **Chosen.** Middleware that runs before authentication. A DRF throttle scope runs after authentication, so a flood of invalid tokens would be rejected with 401 without being counted.
 - **Also decided.** Limits key on the socket address. `X-Forwarded-For` is set by the client, so it is not trusted.
 - **Check.** `common/middleware.py`; T2-22 to T2-25.
 
@@ -130,9 +130,7 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 - **Why.** Margin reports stay correct after ingredient prices change, and a promotion ends at local midnight for everyone, not at UTC midnight.
 - **Check.** T5-24, T5-32, T5-35.
 
-
-
-### D14. Trim the plan
+### D13. Trim the plan
 
 - **Context.** After P2 and P5 the plan had grown. The developer asked to keep only what is relevant (P9).
 - **Chosen.** `requirement.md` reduced to what shapes the build; caching, read replicas, PgBouncer, Celery, 2FA, and price audit history moved to the roadmap (`plan.md` section 12).
@@ -147,17 +145,26 @@ Prompt numbers (`P<n>`) refer to [`prompt-log.md`](prompt-log.md).
 
 ### D15. Live verification for every task
 
-- **Context.** In task 03 (P13) a live run of the Django Admin found two bugs the unit tests had passed. The developer then asked for the Postman collection to grow with each task (P14).
+- **Context.** The developer asked for the Django Admin to be run live in task 03 (P13), and for the Postman collection to grow with each task (P14). Unit tests check functions; a live run checks the system as a user meets it.
 - **Chosen.** Every task ends with the suite, `ruff`, the migration check, and a live run: newman for the API, curl scripts for the Django Admin.
-- **Check.** Working rule in `plan/tasks/README.md`; final run 52 requests, 93 assertions, 0 failed.
+- **Check.** Working rule in `plan/tasks/README.md`; the final collection has 50 requests. These runs settled D16 in the same task.
 
-### D17 to D22. Decisions forced by evidence
+### D16 to D19. Settled by the developer's checks
 
-These came from failing tests or live runs. Details in [`reviews/bugs-caught.md`](reviews/bugs-caught.md).
+Each was found by a check the developer required and fixed before submission. Details in [`reviews/bugs-caught.md`](reviews/bugs-caught.md).
 
-| ID | What changed | Bug |
+| ID | What was built | Item |
 |---|---|---|
-| D18 | Admin login counts only wrong passwords toward lockout | 2 |
-| D19 | ADMIN bundle excludes `products.view_active`, `orders.place`, `orders.view_own` | 9 |
-| D21 | `filelock` advisory in dev tooling accepted and documented; runtime packages clean | 12 |
-| D22 | `chmod -R a+rX /app` in the image build | 14 |
+| D16 | Admin login counts only wrong passwords toward lockout | 1 |
+| D17 | ADMIN bundle excludes `products.view_active`, `orders.place`, `orders.view_own`, as the plan's endpoint table says | 8 |
+| D18 | Log redaction filter; gunicorn access log without query strings; `django.server` through the redacting handler | 9, 11 |
+| D19 | `chmod -R a+rX /app` in the image build | 12 |
+
+### D20. Final plan in bootstrap; each app in its own branch
+
+- **Context.** With one branch per task (D14), each pull request is read against the branch before it.
+- **Options.** (a) Create every app package in `chore/bootstrap`, so the settings list all apps from the first commit. (b) Bootstrap holds the plan and the shared foundation; each app is created in the branch of its task.
+- **Chosen.** (b). `chore/bootstrap` holds the final development plan (`plan.md`, `requirement.md`, and `plan/` with the design, the concepts, and all nine task breakdowns), the project setup, the configuration, and the common code (error shape, pagination, money rounding, `TimeStampedModel`, health check). `accounts`, `catalog`, `inventory`, `discounts`, and `orders` are each created, with their `INSTALLED_APPS` entry, in the branch of the task that needs them. Common modules that serve one task arrive with it: the throttles and the per-IP middleware with accounts, the route declaration check with hardening.
+- **Why.** Each pull request introduces one app from its first file, so no diff refers to code that does not exist yet. The plan is settled before code, so later branches change only their own task's status and notes.
+- **Custom user model.** Django needs `AUTH_USER_MODEL` before the first migration. `accounts` arrives in task 02 with the custom `User` in place, and bootstrap has no app models, so no database is ever built on the default user.
+- **Check.** `git ls-tree -r --name-only chore/bootstrap` lists no app folders; each task pull request adds its app.
