@@ -2,7 +2,7 @@
 
 from rest_framework.test import APITestCase
 
-from catalog.tests.factories import make_admin, make_item, make_user
+from catalog.tests.factories import make_admin, make_category, make_item, make_user
 
 RULES = "/api/v1/admin/discount-rules/"
 
@@ -45,6 +45,24 @@ class DiscountRuleAPITests(APITestCase):
             with self.subTest(extra=extra):
                 response = self.client.post(RULES, payload, format="json")
                 self.assertEqual(response.status_code, 400)
+
+    def test_category_rule_names_an_existing_category(self):
+        cakes = make_category("cakes")
+        payload = {
+            "name": "Cakes 5%",
+            "discount_type": "PERCENT",
+            "value": "5",
+            "applies_to": "CATEGORY",
+        }
+        typo = self.client.post(RULES, {**payload, "category": "cakse"}, format="json")
+        self.assertEqual(typo.status_code, 400)
+        self.assertIn("category", typo.json()["error"]["details"])
+        response = self.client.post(RULES, {**payload, "category": "CAKES"}, format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["category"], "cakes")
+        self.assertEqual(
+            self.client.delete(f"/api/v1/admin/categories/{cakes.pk}/").status_code, 409
+        )
 
     def test_patch_cannot_create_an_invalid_window(self):
         rule = self.client.post(

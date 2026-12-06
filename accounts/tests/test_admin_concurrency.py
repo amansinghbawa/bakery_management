@@ -61,7 +61,7 @@ class AdminConcurrencyTests(TransactionTestCase):
         line = item.recipe_lines.get()
         form = {
             "name": "Renamed",
-            "category": "cakes",
+            "category": str(item.category_id),
             "description": "",
             "batch_size": "500",
             "units_per_batch": "50",

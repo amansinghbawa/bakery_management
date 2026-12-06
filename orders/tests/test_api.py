@@ -102,6 +102,29 @@ class OrderAPITests(APITestCase):
         self.assertIn("line_cost", order["lines"][0])
         self.assertIn("margin_percent", order["lines"][0])
 
+    def test_admin_order_filters_reject_bad_values(self):
+        self.place()
+        self.client.force_authenticate(make_admin())
+        for params in ({"customer": "abc"}, {"customer": "-1"}, {"date_from": "2026-13-01"}):
+            with self.subTest(params=params):
+                response = self.client.get("/api/v1/admin/orders/", params)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["error"]["code"], "validation_error")
+        own = self.client.get("/api/v1/admin/orders/", {"customer": self.customer.pk}).json()
+        self.assertEqual(own["count"], 1)
+
+    def test_quantity_cap_has_one_source(self):
+        from orders.models import MAX_QTY_PER_LINE, OrderLine
+        from orders.serializers import OrderItemInputSerializer
+
+        field = OrderItemInputSerializer().fields["quantity"]
+        self.assertEqual(field.max_value, MAX_QTY_PER_LINE)
+        constraint = next(c for c in OrderLine._meta.constraints if c.name == "line_quantity_range")
+        self.assertIn(("quantity__lte", MAX_QTY_PER_LINE), constraint.condition.children)
+        adjust_stock(target=self.item, delta=MAX_QTY_PER_LINE)
+        at_cap = self.place([{"bakery_item": self.item.pk, "quantity": MAX_QTY_PER_LINE}])
+        self.assertEqual(at_cap.status_code, 201, at_cap.content)
+
     def test_other_customers_order_is_404(self):  # T5-27
         order_id = self.place().json()["order_id"]
         self.client.force_authenticate(make_user("bob"))

@@ -70,7 +70,10 @@ class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
         params = self.request.query_params
         queryset = Order.objects.select_related("customer").prefetch_related("lines")
         if params.get("customer"):
-            queryset = queryset.filter(customer_id=params["customer"])
+            customer = params["customer"].strip()
+            if not customer.isdigit():
+                raise ValidationError({"customer": "Use a numeric user id."})
+            queryset = queryset.filter(customer_id=int(customer))
         for name, op, shift in (("date_from", "gte", 0), ("date_to", "lt", 1)):
             if params.get(name):
                 try:

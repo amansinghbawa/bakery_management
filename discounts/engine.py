@@ -13,7 +13,7 @@ ZERO = Decimal("0")
 class LineInput:
     index: int  # position in the request, so results map back
     bakery_item_id: int
-    category: str
+    category_id: int
     unit_price: Decimal
     quantity: int
 
@@ -25,7 +25,7 @@ class RuleInput:
     discount_type: str  # "PERCENT" | "FIXED"
     value: Decimal
     applies_to: str  # "ALL" | "CATEGORY" | "ITEM"
-    category: str | None
+    category_id: int | None
     bakery_item_id: int | None
     min_quantity: int
     min_order_total: Decimal
@@ -43,7 +43,7 @@ def _targets(rule, line) -> bool:
     if rule.applies_to == "ALL":
         return True
     if rule.applies_to == "CATEGORY":
-        return (rule.category or "").lower() == line.category.lower()
+        return rule.category_id is not None and rule.category_id == line.category_id
     if rule.applies_to == "ITEM":
         return rule.bakery_item_id == line.bakery_item_id
     return False

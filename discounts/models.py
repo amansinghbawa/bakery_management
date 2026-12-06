@@ -21,7 +21,13 @@ class DiscountRule(TimeStampedModel):
     discount_type = models.CharField(max_length=8, choices=Type.choices)
     value = models.DecimalField(max_digits=10, decimal_places=2)
     applies_to = models.CharField(max_length=8, choices=Target.choices, default=Target.ALL)
-    category = models.CharField(max_length=50, blank=True)
+    category = models.ForeignKey(
+        "catalog.Category",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="discount_rules",
+    )
     bakery_item = models.ForeignKey(
         "catalog.BakeryItem",
         null=True,
@@ -58,7 +64,7 @@ class DiscountRule(TimeStampedModel):
                 "value": self.value,
                 "discount_type": self.discount_type,
                 "applies_to": self.applies_to,
-                "category": self.category,
+                "category": self.category_id,
                 "bakery_item": self.bakery_item_id,
                 "valid_from": self.valid_from,
                 "valid_until": self.valid_until,

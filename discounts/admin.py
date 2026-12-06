@@ -18,4 +18,4 @@ class DiscountRuleAdmin(admin.ModelAdmin):
     )
     list_filter = ("is_active", "discount_type", "applies_to")
     search_fields = ("name",)
-    autocomplete_fields = ["bakery_item"]
+    autocomplete_fields = ["bakery_item", "category"]
