@@ -167,6 +167,8 @@ def _create(customer, merged, key, digest):
         deduct_stock(target=row.bakery_item, quantity=row.quantity)
 
     # Email the bill PDF in the background, only once the order has committed (task 10).
+    # robust: if the broker is down, the error is logged and the order still succeeds; the
+    # customer can ask for the bill again with POST /orders/{id}/bill/email/.
     order_id = order.pk
-    transaction.on_commit(lambda: send_bill_email.delay(order_id))
+    transaction.on_commit(lambda: send_bill_email.delay(order_id), robust=True)
     return order
