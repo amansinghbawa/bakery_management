@@ -5,6 +5,7 @@ name: bakery
 
 x-app-env: &app-env
   DATABASE_URL: postgres://${POSTGRES_USER:?set in .env}:${POSTGRES_PASSWORD:?set in .env}@db:5432/${POSTGRES_DB:?set in .env}
+  CELERY_BROKER_URL: redis://redis:6379/0
 
 x-app: &app
   build:
@@ -16,6 +17,8 @@ x-app: &app
   depends_on:
     db:
       condition: service_healthy
+    redis:
+      condition: service_healthy
   restart: unless-stopped
 
 services:
@@ -26,6 +29,30 @@ services:
       RUN_MIGRATIONS: "1"   # only web migrates, so migrations run once per start
     ports:
       - "8000:8000"
+
+  # Celery worker (task 10): emails bill PDFs. Same image as web, no published port.
+  worker:
+    <<: *app
+    environment:
+      <<: *app-env
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=2"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping --timeout 5 | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  # Celery broker. Reachable only inside the Compose network.
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 
   db:
     image: postgres:16-alpine
