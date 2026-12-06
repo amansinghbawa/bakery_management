@@ -53,6 +53,14 @@ class CatalogAdminAPITests(APITestCase):
         payload = self.item_payload(recipe=[{"ingredient": 99999, "percentage": "100.00"}])
         self.assertEqual(self.client.post(ITEMS, payload, format="json").status_code, 400)
 
+    def test_inactive_ingredient_is_rejected(self):  # T3-21
+        self.sugar.is_active = False
+        self.sugar.save()
+        response = self.client.post(ITEMS, self.item_payload(), format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Sugar", str(response.json()["error"]["details"]["recipe"]))
+        self.assertFalse(BakeryItem.objects.exists())
+
     def test_negative_ingredient_cost_is_rejected(self):  # T3-12
         response = self.client.post(
             INGREDIENTS, {"name": "Salt", "unit": "g", "cost_per_unit": "-1.00"}, format="json"
