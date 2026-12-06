@@ -1,0 +1,88 @@
+# 05. Orders and Discounts
+
+**Goal:** the discount engine, order placement with locking and idempotency, cost and price snapshots, bills, customer order history, and admin order views.
+
+**Depends on:** 03, 04
+**Branch:** `feature/orders` (discounts are the first commits on this branch; no separate `feature/discounts` branch)
+
+## Subtasks
+
+### Discounts
+
+- [ ] 5.1 `DiscountRule` model: name, active flag, type (`PERCENT`, `FIXED`), value, target (`ALL`, `CATEGORY`, `ITEM`), `min_quantity`, `min_order_total`, `valid_from`, `valid_until`, `priority`.
+- [ ] 5.2 `discounts/engine.py: compute_discounts()` (pure). Rules as in `design.md` section 8.
+- [ ] 5.3 `business_today()` and `is_valid_on()` in `BUSINESS_TIMEZONE`.
+- [ ] 5.4 Admin CRUD for rules: `/admin/discount-rules/` (`discounts.manage`).
+
+### Orders
+
+- [ ] 5.5 `Order` model: customer, status, idempotency key with `request_hash`, subtotal, discount total, grand total, total cost. `OrderLine` model: item (PROTECT), quantity 1 to 100, unit price, line discount, rule name, unit cost, line cost, line total.
+- [ ] 5.6 Indexes from `design.md` section 3.
+- [ ] 5.7 `orders/services.py: place_order()`: idempotency pre-check within the window, merge duplicate lines, lock items ordered by id, check availability, price from the server, apply discounts, snapshot cost, create order, deduct stock through task 04, write ledger rows.
+- [ ] 5.8 Race handling: catch the unique-key `IntegrityError`, reload the existing order, return 200.
+- [ ] 5.9 `POST /orders/` (`Idempotency-Key` header, `orders` throttle, 201 or 200 on replay).
+- [ ] 5.10 `GET /orders/` (paginated, newest first), `GET /orders/{id}/`, `GET /orders/{id}/bill/`. Owner only; other customers get 404.
+- [ ] 5.11 `orders/bills.py: build_bill()` from snapshots only. No cost fields in the customer serializers.
+- [ ] 5.12 `GET /admin/orders/` with cost and margin per line (`orders.view_all`).
+
+## Acceptance
+
+- Two products at two quantities with one rule produce a correct bill.
+- A multi-line order with one short line is rejected, and nothing changes.
+- A replayed key returns the original order without deducting stock again.
+- Customers see only their own orders, and no cost fields appear anywhere in customer responses.
+
+## Test cases
+
+### Discount engine (unit)
+
+| ID | Layer | Case | Expected |
+|---|---|---|---|
+| T5-01 | unit | 10% on 6 × 45.00 | Discount `27.00` |
+| T5-02 | unit | Fixed 5.00 per unit on an item priced 3.00 | Capped at `3.00` per unit |
+| T5-03 | unit | Rule with `min_quantity = 5`, line quantity 4 | No discount |
+| T5-04 | unit | Rule with `min_order_total = 500`, subtotal 499 and then 500 | No discount, then discount |
+| T5-05 | unit | Category-targeted rule | Applies to matching category only |
+| T5-06 | unit | Item-targeted rule | Applies to that item only |
+| T5-07 | unit | Two matching rules, different priority; then equal priority | Higher priority wins; tie goes to lower id |
+| T5-08 | unit | Rule with `valid_until` yesterday; rule with `valid_until` today | First ignored; second applies |
+| T5-09 | unit | Inactive rule | Ignored |
+| T5-10 | unit | Property test (hypothesis): any inputs | Discount never exceeds line gross; never negative |
+| T5-11 | unit | Rounding boundary `33.335` at two places | `33.34` (ROUND_HALF_UP) |
+
+### Orders (service and API)
+
+| ID | Layer | Case | Expected |
+|---|---|---|---|
+| T5-12 | service | Two products, quantities 3 and 6, one rule | Subtotal, discount total, and grand total match hand calculation |
+| T5-13 | service | Successful order | Stock deducted exactly by quantity; one `ORDER` movement per line with order reference |
+| T5-14 | service | Three lines, the last one short | 409 `insufficient_stock` with details; no order row; no stock change; no movements |
+| T5-15 | service | Inactive item in the order | 400; no change |
+| T5-16 | api | Quantity 0, -1, and 101 | 400 each |
+| T5-17 | api | 51 lines | 400 |
+| T5-18 | service | Same item twice in one request | Lines merged; availability checked on the total |
+| T5-19 | api | Body includes `unit_price` | Ignored; bill uses server price |
+| T5-20 | api | Same key and same payload twice | Second returns 200 with the same order id; stock deducted once |
+| T5-21 | api | Same key, different payload | 409 `idempotency_conflict` |
+| T5-22 | service | Key older than 24 hours (time-machine) reused | New order created; old order kept |
+| T5-23 | service | Two identical requests in parallel threads (PostgreSQL only) | One order created |
+| T5-24 | service | Ingredient cost changes after the order | Order `unit_cost` unchanged |
+| T5-25 | api | Customer order response and bill | No `cost`, `unit_cost`, `line_cost`, or `total_cost` keys |
+| T5-26 | api | Admin `GET /admin/orders/` | `line_cost` and margin present |
+| T5-27 | api | Customer B requests customer A's order and bill | 404 for both |
+| T5-28 | api | Customer history with 25 orders | Paginated; newest first; only own orders |
+| T5-29 | api | History query count with 2 and 20 orders | Same count |
+| T5-31 | api | Admin places an order | 403 |
+| T5-32 | service | Rule ending today (IST): order at 23:30 IST, then at 00:30 IST next day | Applies, then does not apply |
+| T5-33 | api | Bill timestamps | UTC ISO string and business-time value both present |
+| T5-34 | service | Delete a bakery item with orders | Blocked by PROTECT; item can be deactivated |
+| T5-35 | api | Rule renamed after the order | Old bill shows the snapshot name |
+| T5-36 | api | Customer `POST /admin/discount-rules/` | 403 |
+
+## Review checklist
+
+- [ ] Prices and costs come from the server only.
+- [ ] Stock changes go through task 04's service.
+- [ ] Customer serializers have no cost fields.
+- [ ] Bills read snapshots and never recalculate.
+- [ ] Locks are taken in id order.
