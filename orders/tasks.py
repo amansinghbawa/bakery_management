@@ -1,6 +1,7 @@
 """Background tasks for orders (task 10)."""
 
 import logging
+from datetime import datetime
 from smtplib import SMTPException
 
 from celery import shared_task
@@ -21,8 +22,12 @@ logger = logging.getLogger(__name__)
     retry_jitter=True,
     max_retries=5,
 )
-def send_bill_email(order_id):
-    """Email the bill PDF to the order's customer. Does nothing if it was already sent."""
+def send_bill_email(order_id, requested_at=None):
+    """Email the bill PDF to the order's customer.
+
+    requested_at (ISO time) is set for a resend: the task sends unless the bill was already emailed
+    after that time. Without it, the task sends only if the bill was never emailed.
+    """
     order = (
         Order.objects.select_related("customer")
         .prefetch_related("lines")
@@ -32,8 +37,8 @@ def send_bill_email(order_id):
     if order is None:
         logger.warning("Bill email skipped: order %s does not exist.", order_id)
         return
-    if order.bill_emailed_at is not None:
-        return  # a retry or a redelivered task; the bill was already sent
+    if _already_sent(order.bill_emailed_at, requested_at):
+        return  # a retry, a redelivered task, or a resend already covered by a later send
 
     bill = build_bill(order)
     message = EmailMessage(
@@ -50,3 +55,11 @@ def send_bill_email(order_id):
 
     Order.objects.filter(pk=order.pk).update(bill_emailed_at=timezone.now())
     logger.info("Bill email sent for order %s.", order.pk)
+
+
+def _already_sent(emailed_at, requested_at):
+    if emailed_at is None:
+        return False
+    if requested_at is None:
+        return True
+    return emailed_at >= datetime.fromisoformat(requested_at)

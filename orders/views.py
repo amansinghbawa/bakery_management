@@ -1,19 +1,37 @@
 from datetime import datetime, time, timedelta
 
+from django.conf import settings
 from django.db.models import Count
+from django.utils import timezone
+from kombu.exceptions import OperationalError as BrokerError
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from accounts.permissions import Code, HasCodes
+from common.exceptions import DomainError
 from discounts.dates import business_tz
 from orders.bills import build_bill
 from orders.models import Order
+from orders.pdf import render_bill_pdf
+from orders.renderers import PDFRenderer
 from orders.serializers import AdminOrderSerializer, OrderSummarySerializer, PlaceOrderSerializer
 from orders.services import place_order
+from orders.tasks import send_bill_email
 
 MAX_KEY_LENGTH = 64
+
+
+class ResendTooSoon(DomainError):
+    code = "resend_too_soon"
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+
+
+class EmailUnavailable(DomainError):
+    code = "email_unavailable"
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
 
 class OrderViewSet(
@@ -31,6 +49,8 @@ class OrderViewSet(
         "list": [Code.ORDERS_VIEW_OWN],
         "retrieve": [Code.ORDERS_VIEW_OWN],
         "bill": [Code.ORDERS_VIEW_OWN],
+        "bill_pdf": [Code.ORDERS_VIEW_OWN],
+        "email_bill": [Code.ORDERS_VIEW_OWN],
     }
 
     def get_queryset(self):
@@ -57,6 +77,39 @@ class OrderViewSet(
     @action(detail=True, methods=["get"])
     def bill(self, request, pk=None):
         return Response(build_bill(self.get_object()))
+
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="bill/pdf",
+        renderer_classes=[PDFRenderer, JSONRenderer],
+    )
+    def bill_pdf(self, request, pk=None):
+        """The bill as a PDF download. Own orders only: get_object() uses the customer queryset."""
+        order = self.get_object()
+        return Response(
+            render_bill_pdf(build_bill(order)),
+            content_type=PDFRenderer.media_type,
+            headers={"Content-Disposition": f'attachment; filename="bill-{order.pk}.pdf"'},
+        )
+
+    @action(detail=True, methods=["post"], url_path="bill/email")
+    def email_bill(self, request, pk=None):
+        """Email the bill PDF again. Own orders only; at most once per cooldown period."""
+        order = self.get_object()
+        now = timezone.now()
+        cooldown = timedelta(seconds=settings.BILL_EMAIL_RESEND_COOLDOWN_SECONDS)
+        if order.bill_emailed_at and now - order.bill_emailed_at < cooldown:
+            wait = cooldown - (now - order.bill_emailed_at)
+            raise ResendTooSoon(
+                "The bill was emailed moments ago. Try again shortly.",
+                details={"retry_after_seconds": int(wait.total_seconds()) + 1},
+            )
+        try:
+            send_bill_email.delay(order.pk, requested_at=now.isoformat())
+        except BrokerError as exc:
+            raise EmailUnavailable("Email is unavailable right now. Try again later.") from exc
+        return Response({"status": "queued"}, status=status.HTTP_202_ACCEPTED)
 
 
 class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):

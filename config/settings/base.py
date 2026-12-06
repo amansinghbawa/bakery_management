@@ -99,6 +99,8 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_SOFT_TIME_LIMIT = 60
 CELERY_TASK_TIME_LIMIT = 90
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# A customer can ask for the bill email again, but not more often than this.
+BILL_EMAIL_RESEND_COOLDOWN_SECONDS = env.int("BILL_EMAIL_RESEND_COOLDOWN_SECONDS", default=60)
 
 # Email. EMAIL_URL examples: consolemail:// (default), smtp://mailpit:1025, smtp+tls://user:pass@host:587
 vars().update(env.email_url("EMAIL_URL", default="consolemail://"))
