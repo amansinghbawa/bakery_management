@@ -48,13 +48,18 @@
 | T3-19 | api | Duplicate item name | 400, not 500 |
 | T3-20 | api | Anonymous `GET /products/` | 401 |
 | T3-21 | api | Admin saves a recipe that uses a deactivated ingredient | 400; item not created |
+| T3-22 | service | Edit an item from a copy read before a stock change | The edit is saved; stock keeps the newer value |
+| T3-25 | concurrency | `PATCH` an item while an uncommitted stock change holds its row (PostgreSQL) | The edit waits; stock and response show the new stock |
+| T3-26 | concurrency | Two recipe replacements while an order holds the item (PostgreSQL) | Both wait, then run in turn; both 200; one complete recipe saved |
 
 ## Notes
 
-- Tests T3-01 to T3-17 and T3-19 to T3-21 are in `catalog/tests/` (plus extra cases: rounding, float rejection, filters, read-only stock, deactivate).
+- Tests T3-01 to T3-17 and T3-19 to T3-22, T3-25, and T3-26 are in `catalog/tests/`; T3-25 and T3-26 (`test_concurrency.py`) run only on PostgreSQL (plus extra cases: rounding, float rejection, filters, read-only stock, deactivate).
 - Postman folders `Catalog (admin)` and `Products (customer)`.
 - `seed_demo` creates demo_admin, demo_customer, ingredients, and items for manual and Postman runs. It refuses to run with `DEBUG` off unless `--force`.
 - Item `stock_quantity` is read-only in the catalog API. Task 04 adds the stock endpoint.
+- Found in review: read-only stock in the serializer was not enough. Saving an item wrote every column, so an edit made from a copy read before a concurrent order wrote the old stock back. `BakeryItem.save()` now leaves `stock_quantity` out of any save of an existing item unless `update_fields` names it (only `inventory.services` does), and item edits run on a copy read under the item's row lock (T3-22, T3-25).
+- Found in review: recipe replacement did not lock the item, so two replacements could interleave and fail with a duplicate line (500). It now takes the item's row lock first, like other item changes and order placement (T3-26).
 - Found in dev testing: a deactivated ingredient could still be used in a new recipe, because the recipe serializer accepted any ingredient. Recipes are now checked for active ingredients (T3-21).
 - Full `PUT` on an item returns 405. `PUT` is used only for `.../recipe/`.
 - Deleting an item with order lines returns 409 `item_in_use` (protected foreign key, task 05).
@@ -64,3 +69,4 @@
 - [x] One validator for percentages, used by the API and the admin.
 - [x] Cost is derived, not stored on the item.
 - [x] No `float` in costing.
+- [x] Every item change (edit, recipe replacement) takes the item's row lock; only `inventory.services` writes stock.

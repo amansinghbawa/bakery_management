@@ -73,6 +73,18 @@ class BakeryItem(TimeStampedModel):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        # Stock is written only by inventory.services, which names it in update_fields. Any other
+        # save of an existing item leaves it out, so an edit made from a copy read before a
+        # concurrent order or restock cannot write the old stock back.
+        if not self._state.adding and kwargs.get("update_fields") is None:
+            kwargs["update_fields"] = [
+                f.name
+                for f in self._meta.concrete_fields
+                if not f.primary_key and f.name != "stock_quantity"
+            ]
+        super().save(*args, **kwargs)
+
     def recipe_cost_lines(self):
         """(cost_per_unit, percentage) pairs. Uses prefetched lines when available."""
         return [

@@ -1,4 +1,4 @@
-"""T3-11 to T3-17, T3-19, T3-20: catalog admin and public product APIs."""
+"""T3-11 to T3-17, T3-19 to T3-22: catalog admin and public product APIs."""
 
 from rest_framework.test import APITestCase
 
@@ -125,6 +125,20 @@ class CatalogAdminAPITests(APITestCase):
         item = make_item("Roll")
         response = self.client.put(f"{ITEMS}{item.pk}/", self.item_payload(), format="json")
         self.assertEqual(response.status_code, 405)
+
+    def test_edit_from_a_stale_copy_keeps_the_current_stock(self):  # T3-22
+        item = make_item("Cupcake", stock=10)
+        stale = BakeryItem.objects.get(pk=item.pk)
+        # An order commits while the edit holds its copy.
+        BakeryItem.objects.filter(pk=item.pk).update(stock_quantity=7)
+        stale.name = "Renamed"
+        stale.save()
+        item.refresh_from_db()
+        self.assertEqual((item.name, item.stock_quantity), ("Renamed", 7))
+
+        body = {"selling_price": "50.00"}
+        response = self.client.patch(f"{ITEMS}{item.pk}/", body, format="json")
+        self.assertEqual(response.json()["stock_quantity"], 7)
 
 
 class ProductPublicAPITests(APITestCase):
