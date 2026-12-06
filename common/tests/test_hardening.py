@@ -210,11 +210,20 @@ class SeedDemoTests(APITestCase):
         with override_settings(DEBUG=True):
             call_command("seed_demo", stdout=StringIO())
             call_command("seed_demo", stdout=StringIO())
-        self.assertEqual(BakeryItem.objects.count(), 3)
+        self.assertEqual(BakeryItem.objects.count(), 4)
         stock = dict(BakeryItem.objects.values_list("name", "stock_quantity"))
         self.assertEqual(
-            stock, {"Chocolate Cupcake": 50, "Butter Croissant": 30, "Plain Bread": 10}
+            stock,
+            {
+                "Chocolate Cupcake": 50,
+                "Butter Croissant": 30,
+                "Plain Bread": 10,
+                "Vanilla Sponge": 12,
+            },
         )
+        # Grams, ml, and pieces in one recipe: 4 eggs and 97.087 ml of milk.
+        sponge = BakeryItem.objects.get(name="Vanilla Sponge")
+        self.assertEqual(str(sponge.cost_price), "6.68")
 
     def test_seed_demo_refuses_without_debug(self):
         from django.core.management.base import CommandError
