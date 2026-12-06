@@ -9,7 +9,25 @@ Backend for a bakery: admins manage ingredients, recipes, stock, and discount ru
 | [`plan/design.md`](plan/design.md) | Data model, auth, permissions, costing, discounts, order placement, deployment |
 | [`plan/concepts.md`](plan/concepts.md) | Every concept used, in plain words |
 | [`plan/tasks/`](plan/tasks/) | Task breakdown, test case tables, and notes per task |
-| [`ai-artifacts/`](ai-artifacts/) | How AI was used: prompt log, design notes, bugs caught, demo script |
+| [`ai-artifacts/`](ai-artifacts/) | How AI was used: collaboration overview, decision log, prompt log, design notes, demo script |
+
+## Branches and pull requests
+
+One branch per task, stacked in dependency order: each branch starts from the previous one. Each pull request targets the previous branch, so its diff holds **only that task's changes**. Review them in this order:
+
+| Order | PR | Branch | Base | Task | What to review |
+|---|---|---|---|---|---|
+| 1 | [#1](https://github.com/amansinghbawa/bakery_management/pull/1) | `chore/bootstrap` | `main` | [01](plan/tasks/01-project-setup.md) | Final development plan (`plan.md`, `requirement.md`, `plan/`), Django project, settings split, common code (error shape, pagination), `/healthz/`; no domain apps |
+| 2 | [#6](https://github.com/amansinghbawa/bakery_management/pull/6) | `feature/accounts` | `chore/bootstrap` | [02](plan/tasks/02-user-auth.md) | `accounts` app: custom user, registration, JWT, lockout, Redis throttles, per-IP middleware |
+| 3 | [#7](https://github.com/amansinghbawa/bakery_management/pull/7) | `feature/catalog` | `feature/accounts` | [03](plan/tasks/03-catalog.md) | Ingredients, bakery items, recipes at 100%, costing, admin and product endpoints, `seed_demo` |
+| 4 | [#2](https://github.com/amansinghbawa/bakery_management/pull/2) | `feature/inventory` | `feature/catalog` | [04](plan/tasks/04-inventory.md) | Append-only stock ledger, the single stock-writing service, stock endpoints |
+| 5 | [#3](https://github.com/amansinghbawa/bakery_management/pull/3) | `feature/orders` | `feature/inventory` | [05](plan/tasks/05-orders-and-discounts.md) | Discount rules and engine, order placement with locking and idempotency, bills, history |
+| 6 | [#5](https://github.com/amansinghbawa/bakery_management/pull/5) | `feature/django-admin` | `feature/orders` | [06](plan/tasks/06-admin-customisation.md) | Admin site access rule, user admin, admin login lockout, catalog, inventory, and order admins |
+| 7 | [#4](https://github.com/amansinghbawa/bakery_management/pull/4) | `test/suite-hardening` | `feature/django-admin` | [07](plan/tasks/07-hardening-and-scalability.md) | Route declaration check, permission matrix, log redaction, query budgets |
+| 8 | [#8](https://github.com/amansinghbawa/bakery_management/pull/8) | `chore/docker` | `test/suite-hardening` | [08](plan/tasks/08-docker-and-deployment.md) | Dockerfile, entrypoint, Compose with Postgres and Redis |
+| 9 | [#9](https://github.com/amansinghbawa/bakery_management/pull/9) | `docs/readme-postman` | `chore/docker` | [09](plan/tasks/09-documentation-and-submission.md) | README, final Postman collection, `ai-artifacts/` |
+
+`docs/readme-postman` holds the whole project. A local `dev` branch merges the stack for integration. The task files in [`plan/tasks/`](plan/tasks/) list each task's subtasks, test cases, and notes.
 
 ## Quick start (Docker)
 
@@ -158,6 +176,9 @@ orders/      order placement, bills, history, idempotency keys
 common/      error shape, pagination, throttles, per-IP middleware, log redaction, route check
 config/      settings (base, dev, test, prod) and URLs
 scripts/     container entrypoint, test report
+plan/        design, concepts glossary, and task breakdowns (plan.md stays at the root)
+ai-artifacts/  how AI was used and how its output was checked
+postman/     Postman collection and local environment
 ```
 
 ## How AI was used
