@@ -89,6 +89,7 @@
 - Found while testing: Django ignores `Meta.ordering` on `GROUP BY` queries, so the history view orders explicitly (newest first).
 - `seed_demo` adds "Cupcake 10% off (6 or more)".
 - Postman folders `Discount rules (admin)` and `Orders (customer)`.
+- Found in dev testing: `orders/management/commands/` was an empty package with no command in it. Removed.
 
 ## Review checklist
 
