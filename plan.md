@@ -344,6 +344,8 @@ Customers must not see cost price or ingredient data. Tests assert that the cust
 bakery/
 ├── README.md
 ├── plan.md
+├── requirement.md
+├── plan/                    # design.md, concepts.md, tasks/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .dockerignore
