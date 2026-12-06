@@ -6,17 +6,19 @@ Each task maps to a branch and a milestone in `plan.md` (section 10). Design det
 
 | # | Task | Depends on | Branch | Status |
 |---|---|---|---|---|
-| 01 | [Project setup](01-project-setup.md) | none | `chore/bootstrap` | Implemented, pending review |
-| 02 | [User auth](02-user-auth.md) | 01 | `feature/accounts` | Implemented, pending review |
-| 03 | [Catalog](03-catalog.md) | 01, 02 | `feature/catalog` | Not started |
-| 04 | [Inventory](04-inventory.md) | 03 | `feature/inventory` | Not started |
-| 05 | [Orders and discounts](05-orders-and-discounts.md) | 03, 04 | `feature/orders`, `feature/discounts` | Not started |
-| 06 | [Admin customisation](06-admin-customisation.md) | 02, 03, 04, 05 (incremental) | `feature/django-admin` | Not started |
-| 07 | [Hardening and scalability](07-hardening-and-scalability.md) | 02, 05, 06 | `test/suite-hardening`, `feature/pagination-and-healthz` | Not started |
-| 08 | [Docker and deployment](08-docker-and-deployment.md) | 01, 07 | `chore/docker`, `chore/security-scan` | Not started |
-| 09 | [Documentation and submission](09-documentation-and-submission.md) | all | `docs/readme-postman`, `docs/plan` | Not started |
+| 01 | [Project setup](01-project-setup.md) | none | `chore/bootstrap` | Done |
+| 02 | [User auth](02-user-auth.md) | 01 | `feature/accounts` | Done |
+| 03 | [Catalog](03-catalog.md) | 01, 02 | `feature/catalog` | Done |
+| 04 | [Inventory](04-inventory.md) | 03 | `feature/inventory` | Done |
+| 05 | [Orders and discounts](05-orders-and-discounts.md) | 03, 04 | `feature/orders` | Done |
+| 06 | [Admin customisation](06-admin-customisation.md) | 02, 03, 04, 05 | `feature/django-admin` | Done |
+| 07 | [Hardening and scalability](07-hardening-and-scalability.md) | 02, 05, 06 | `test/suite-hardening` | Done (7.7 needs Docker) |
+| 08 | [Docker and deployment](08-docker-and-deployment.md) | 01, 07 | `chore/docker` | Done (T8 cases need Docker) |
+| 09 | [Documentation and submission](09-documentation-and-submission.md) | all | `docs/readme-postman` | Done |
 
-Task 06 is built alongside 03 to 05: register each model in the admin as it lands. Its final acceptance runs after 05.
+Branches are stacked in this order: `chore/bootstrap` → `feature/accounts` → `feature/catalog` → `feature/inventory` → `feature/orders` → `feature/django-admin` → `test/suite-hardening` → `chore/docker` → `docs/readme-postman`. The last branch holds the whole project.
+
+Task 06 started after 02 (user admin, admin login) and was finished after 05, once the catalog, inventory, and order models existed.
 
 ## Working rules
 
