@@ -155,7 +155,7 @@ npx newman run postman/bakery.postman_collection.json -e postman/bakery.local.po
 ## Tests and checks
 
 ```bash
-python manage.py test --settings=config.settings.test             # 129 tests (SQLite skips 2 PostgreSQL-only tests)
+python manage.py test --settings=config.settings.test             # 131 tests (SQLite skips 2 PostgreSQL-only tests)
 coverage run manage.py test --settings=config.settings.test && coverage report
 ruff check .
 python manage.py makemigrations --check --dry-run

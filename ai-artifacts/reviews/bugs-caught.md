@@ -2,7 +2,7 @@
 
 AI-written code was treated as a draft. Every task had to pass the developer's checks before it was ticked: the task's test table, a test written from the plan, a log and security review, and a live run. This file lists what those checks caught in the AI's output. Each item was fixed before submission, and each code fix has a test.
 
-**Origin** says what the AI produced: *AI code*, *AI config* (Dockerfile, settings, `.env.example`), or *AI test setup*.
+**Origin** says what the AI produced: *AI code*, *AI config* (Dockerfile, settings, `.env.example`), *AI docs*, or *AI test setup*.
 
 | # | Task | Origin | Bug | Caught by | Fix and test |
 |---|---|---|---|---|---|
@@ -16,6 +16,10 @@ AI-written code was treated as a draft. Every task had to pass the developer's c
 | 8 | 08 | AI config | Inline `# comments` in `.env` were read by django-environ as part of the value (for example `config.settings.dev  # production: ...`). | Parsing check before committing `.env.example` | Comments on their own lines; README warns |
 | 9 | 07 | AI config | The development server's request log (`runserver`) printed `?token=` values: Django gives `django.server` its own handler, which skipped the redaction filter. | Developer's live run (dev server logs) | `django.server` routed through the redacting console handler; test `test_dev_server_request_log_is_redacted` |
 | 10 | 08 | AI config | The `web` container exited at start with `Permission denied` on `/app/manage.py`. `COPY` keeps host file modes, and the checkout had owner-only modes (600), so the non-root `app` user could not read the code. | The developer's own `docker compose up` (container logs) | The build runs `chmod -R a+rX /app`; the image does not depend on local file modes |
+| 11 | 03, 06 | AI code | A deactivated ingredient could still be used in a new or replaced recipe: the recipe serializer accepted any ingredient, and the admin inline had the same gap. | Dev testing: the developer's module-by-module code walkthrough | `validate_active_ingredients`, shared by the API and the admin inline. T3-21, T6-13 |
+| 12 | 04 | AI code | The stock endpoint returned `stock_quantity`, and the `insufficient_stock` details returned `available` and `requested`, as strings, while the product list and the order 409 use integers. | Dev testing: response types compared across endpoints | Integers everywhere; the API test and the Postman assertion check the type |
+| 13 | 05 | AI code | `orders/management/commands/` was an empty package with no command. | Dev testing: code walkthrough | Package removed |
+| 14 | 09 | AI docs | The demo script started Docker with `docker compose --profile dev`, but the Compose file defines no profiles. | Dev testing: every command in the docs run as written | The demo script uses the README's commands |
 
 ## Summary
 
@@ -25,5 +29,6 @@ AI-written code was treated as a draft. Every task had to pass the developer's c
 | Test written from the plan, not the code | 6 |
 | Live run (dev server, Docker) | 9, 10 |
 | Log and configuration review | 7, 8 |
+| Dev testing: code walkthrough and running the documented commands | 11, 12, 13, 14 |
 
-All ten were fixed before submission. Two of them pass any unit test and show up only when the system runs, which is why the developer made a live run part of every task (decision D12 in [`../decision-log.md`](../decision-log.md)).
+All fourteen were fixed before submission, each in the branch where it started. Two of them pass any unit test and show up only when the system runs, which is why the developer made a live run part of every task (decision D12 in [`../decision-log.md`](../decision-log.md)).
