@@ -15,6 +15,7 @@ One entry per significant prompt, in order. Prompts are summarised. "Verified / 
 | **Test against the intent, not the code** | The permission matrix was written from the plan's endpoint table, so it could disagree with the code. It did (item 6). | P18, D13 |
 | **Run it live** | Dev server, Django Admin, and Docker runs, because some bugs pass every unit test. | P11, P19, items 9 and 10 |
 | **Review every diff** | Staged diff checked before each commit; one subtask per commit. | All build entries |
+| **Rehearse the review** | Walked through the code as a reviewer would and ran every documented command as written, before submitting. | P21, items 11 to 14 |
 
 ## Log
 
@@ -49,3 +50,4 @@ Each build prompt pointed at the task's file in `plan/tasks/`, which already hel
 | 18 | Task 07. Write the permission matrix from the plan's endpoint table, not from the code; review every log for secrets; coverage report | Matrix and hardening tests, log redaction, coverage config | 129 tests, 97% coverage. The matrix caught ADMIN holding customer codes (item 6); log review caught query strings in access logs (item 7); a live dev-server run caught tokens in the `runserver` log (item 9) | D13, D14 |
 | 19 | Run the stack on my machine with `docker compose up` and show the container logs | Container start-up diagnosis | The developer's run caught the image depending on host file modes (item 10); fixed in the build, then the full suite ran on PostgreSQL | D15 |
 | 20 | Task 09. README a reviewer can follow from a fresh clone; final Postman run; `ai-artifacts/` with every decision and every issue caught | README, final collection, these files | Fresh clone test (T9-01); full Postman run: 41 requests, 74 assertions, 0 failed | — |
+| 21 | Walk through every module as a reviewer would, and run every documented command as written | Module-by-module notes and a list of findings | Four issues found in dev testing (items 11 to 14). Each fixed as a new commit in the branch where it started, with a test; suite at 131 | — |

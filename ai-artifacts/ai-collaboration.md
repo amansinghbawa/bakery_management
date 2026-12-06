@@ -36,6 +36,7 @@ These were not left to the AI:
 | Application code | Live run against a dev server and Docker | 2 issues no unit test can show (9, 10) |
 | Permission bundles | Matrix test written from the plan's endpoint table, not from the code | Item 6: code brought in line with the plan |
 | Dockerfile and `.env.example` | Compose config check; parsing check; the developer's Docker run | Items 8 and 10 |
+| Application code and docs | Dev testing: a module-by-module walkthrough, response types compared, every documented command run | Items 11 to 14, each fixed in its own branch with a test |
 | Git operations | Staged-diff check before each commit | Commits contain only the intended paths |
 
 The matrix test is the clearest example of the developer's approach. A test written from the code only confirms the code. Writing it from the plan's table checks the code against the intent, and it kept ADMIN out of the customer endpoints.
@@ -60,10 +61,10 @@ What happened to the AI's proposals under the developer's review:
 
 | Measure | Value |
 |---|---|
-| Prompts logged | 20 |
+| Prompts logged | 21 |
 | Decisions recorded | 16 ([decision log](decision-log.md)) |
 | Planned test cases | 111 across 9 tasks |
-| Automated tests in the suite | 129 (`manage.py test`: OK, 2 skipped on SQLite) |
+| Automated tests in the suite | 131 (`manage.py test`: OK, 2 skipped on SQLite) |
 | Postman collection | 41 requests, 74 assertions |
-| Issues caught by the developer's checks | 10, all fixed, 2 of them by live runs |
+| Issues caught by the developer's checks | 14, all fixed: 2 by live runs, 4 by dev testing |
 | Plan gaps closed before code | 7 |

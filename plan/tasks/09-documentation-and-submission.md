@@ -35,12 +35,13 @@
 
 ## Notes
 
-- T9-01 (fresh clone, README local steps, README curl examples, full Postman run): passed. The full suite passes on the final branch: 129 tests, 2 skipped on SQLite.
+- T9-01 (fresh clone, README local steps, README curl examples, full Postman run): passed. The full suite passes on the final branch: 131 tests, 2 skipped on SQLite.
 - T9-02 (Docker steps) needs a machine with Docker.
 - T9-03: 41 requests, 74 assertions, 0 failed.
 - T9-05: no `.env`, `.idea`, `*.docx`, or `db.sqlite3` is tracked. Every task branch has its own commits; the branches are stacked so the last one holds the whole project.
-- T9-06: `ai-artifacts/prompt-log.md` has 20 entries covering every task.
+- T9-06: `ai-artifacts/prompt-log.md` has 21 entries covering every task.
 - 9.6: the submission commit is tagged `submission-v1` (local tag; push it with the branches).
+- Dev testing before submission (a code walkthrough and every documented command run as written) found four issues, items 11 to 14 in `ai-artifacts/reviews/bugs-caught.md`. Each was fixed as a new commit in the branch where it started.
 - `requirement.md` and `concepts.md` were added to the repository here.
 - Task 01 item 1.11 (PyCharm `main.py`): the file was never committed, so the repository is clean; it is still in the local working copy.
 
