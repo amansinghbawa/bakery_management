@@ -38,8 +38,11 @@ class OrderSummarySerializer(serializers.ModelSerializer):
         ]
 
 
+MARGIN = serializers.DecimalField(max_digits=7, decimal_places=2, read_only=True, allow_null=True)
+
+
 class AdminOrderLineSerializer(serializers.ModelSerializer):
-    margin_percent = serializers.DecimalField(max_digits=7, decimal_places=2, read_only=True)
+    margin_percent = MARGIN
 
     class Meta:
         model = OrderLine
@@ -63,6 +66,7 @@ class AdminOrderSerializer(serializers.ModelSerializer):
 
     customer = serializers.CharField(source="customer.username")
     lines = AdminOrderLineSerializer(many=True)
+    margin_percent = MARGIN
 
     class Meta:
         model = Order
@@ -75,5 +79,6 @@ class AdminOrderSerializer(serializers.ModelSerializer):
             "discount_total",
             "grand_total",
             "total_cost",
+            "margin_percent",
             "lines",
         ]

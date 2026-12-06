@@ -86,6 +86,19 @@ def _create(customer, merged, key, digest):
             customer=customer, idempotency_key=key, created_at__lt=_window_start()
         ).update(idempotency_key=None, request_hash=None)
 
+    # Insert the order first: it claims the idempotency key. A parallel request with the same key
+    # waits here on the unique index until this one ends, then replays its order (place_order),
+    # instead of reaching the stock check after this order has taken the stock.
+    order = Order.objects.create(
+        customer=customer,
+        idempotency_key=key or None,
+        request_hash=digest if key else None,
+        subtotal=ZERO,
+        discount_total=ZERO,
+        grand_total=ZERO,
+        total_cost=ZERO,
+    )
+
     # Lock items in id order so concurrent orders cannot deadlock.
     recipe = Prefetch("recipe_lines", queryset=RecipeLine.objects.select_related("ingredient"))
     items = {
@@ -126,15 +139,6 @@ def _create(customer, merged, key, digest):
         )
     )
 
-    order = Order.objects.create(
-        customer=customer,
-        idempotency_key=key or None,
-        request_hash=digest if key else None,
-        subtotal=ZERO,
-        discount_total=ZERO,
-        grand_total=ZERO,
-        total_cost=ZERO,
-    )
     rows = []
     for line, discount in zip(lines, discounts, strict=True):
         item = items[line.bakery_item_id]

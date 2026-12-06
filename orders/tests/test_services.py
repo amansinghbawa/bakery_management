@@ -1,6 +1,7 @@
-"""Order placement service: T5-12 to T5-15, T5-18, T5-22 to T5-24, T5-32, T5-34."""
+"""Order placement service: T5-12 to T5-15, T5-18, T5-22 to T5-24, T5-32, T5-34, T5-37 to T5-39."""
 
 import threading
+import time
 from datetime import datetime
 from decimal import Decimal
 from unittest import skipUnless
@@ -12,6 +13,7 @@ from django.db import connection
 from django.db.models import ProtectedError
 from django.test import TestCase, TransactionTestCase
 
+from catalog.tests.concurrency import InThread, ItemLockHolder
 from catalog.tests.factories import make_ingredient, make_item, make_user
 from common.exceptions import InsufficientStock
 from discounts.models import DiscountRule
@@ -134,6 +136,39 @@ class PlaceOrderTests(TestCase):
         with self.assertRaises(ProtectedError):
             self.cupcake.delete()
 
+    def test_margin_is_on_the_discounted_total(self):  # T5-37
+        DiscountRule.objects.create(
+            name="Cupcake 10%",
+            discount_type="PERCENT",
+            value=D("10"),
+            applies_to="ITEM",
+            bakery_item=self.cupcake,
+        )
+        order, _ = self.order((self.cupcake, 6), (self.croissant, 3))
+        cupcake = order.lines.get(bakery_item=self.cupcake)
+        croissant = order.lines.get(bakery_item=self.croissant)
+        # Unit cost 20.00. Cupcake: paid 243.00 for cost 120.00, so (243 - 120) / 243 = 50.62%,
+        # not the 55.56% that list price 45.00 would give. Croissant has no discount: 66.67%.
+        self.assertEqual((cupcake.line_total, cupcake.line_cost), (D("243.00"), D("120.00")))
+        self.assertEqual(cupcake.margin_percent, D("50.62"))
+        self.assertEqual(croissant.margin_percent, D("66.67"))
+        # Order: paid 423.00 for cost 180.00.
+        self.assertEqual(order.margin_percent, D("57.45"))
+
+    def test_margin_of_a_free_line_is_empty(self):  # T5-38
+        DiscountRule.objects.create(
+            name="Free cupcake",
+            discount_type="FIXED",
+            value=D("45.00"),
+            applies_to="ITEM",
+            bakery_item=self.cupcake,
+        )
+        order, _ = self.order((self.cupcake, 2))
+        line = order.lines.get()
+        self.assertEqual((line.line_total, line.line_cost), (D("0.00"), D("40.00")))
+        self.assertIsNone(line.margin_percent)
+        self.assertIsNone(order.margin_percent)
+
 
 @skipUnless(connection.vendor == "postgresql", "row locks need PostgreSQL")
 class ParallelReplayTests(TransactionTestCase):
@@ -161,3 +196,20 @@ class ParallelReplayTests(TransactionTestCase):
         self.assertEqual(len(set(results)), 1)
         item.refresh_from_db()
         self.assertEqual(item.stock_quantity, 18)
+
+    def test_same_key_waits_for_the_first_request_and_replays_it(self):  # T5-39
+        # Stock for one order only. Before the fix, the second request passed the replay check,
+        # waited for the stock lock, and then failed the stock check with 409 insufficient_stock.
+        customer = make_user("bob")
+        item = stocked("Eclair", "50.00", 2)
+        body = [{"bakery_item": item.pk, "quantity": 2}]
+        calls = [InThread(lambda: place_order(customer, body, "last-two")) for _ in range(2)]
+        with ItemLockHolder(item.pk):  # a restock or another order in progress on this item
+            for call in calls:
+                call.start()
+            time.sleep(0.5)  # both requests are past the replay check and waiting
+        results = [call.outcome() for call in calls]
+        self.assertEqual(sorted(created for _, created in results), [False, True])
+        self.assertEqual(len({order.pk for order, _ in results}), 1)
+        item.refresh_from_db()
+        self.assertEqual(item.stock_quantity, 0)

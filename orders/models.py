@@ -4,6 +4,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from catalog.costing import margin_percent
+
 MONEY = {"max_digits": 12, "decimal_places": 2}
 
 
@@ -39,6 +41,15 @@ class Order(models.Model):
     def __str__(self):
         return f"Order {self.pk}"
 
+    @property
+    def margin_percent(self):
+        """Margin on what the customer paid (after discounts). None if the order was free."""
+        return _margin(self.grand_total, self.total_cost)
+
+
+def _margin(revenue, cost):
+    return margin_percent(revenue, cost) if revenue else None
+
 
 class OrderLine(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lines")
@@ -73,6 +84,5 @@ class OrderLine(models.Model):
 
     @property
     def margin_percent(self):
-        from catalog.costing import margin_percent
-
-        return margin_percent(self.unit_price, self.unit_cost)
+        """Margin on the line total after its discount, not on the list price."""
+        return _margin(self.line_total, self.line_cost)

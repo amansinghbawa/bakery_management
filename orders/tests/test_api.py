@@ -97,9 +97,10 @@ class OrderAPITests(APITestCase):
     def test_admin_order_list_has_cost_and_margin(self):  # T5-26
         self.place()
         self.client.force_authenticate(make_admin())
-        line = self.client.get("/api/v1/admin/orders/").json()["results"][0]["lines"][0]
-        self.assertIn("line_cost", line)
-        self.assertIn("margin_percent", line)
+        order = self.client.get("/api/v1/admin/orders/").json()["results"][0]
+        self.assertIn("margin_percent", order)
+        self.assertIn("line_cost", order["lines"][0])
+        self.assertIn("margin_percent", order["lines"][0])
 
     def test_other_customers_order_is_404(self):  # T5-27
         order_id = self.place().json()["order_id"]
