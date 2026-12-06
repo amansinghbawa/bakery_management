@@ -20,6 +20,7 @@ from discounts.models import DiscountRule
 from discounts.services import rule_inputs
 from inventory.services import deduct_stock
 from orders.models import Order, OrderLine
+from orders.tasks import send_bill_email
 
 ZERO = Decimal("0.00")
 
@@ -164,4 +165,8 @@ def _create(customer, merged, key, digest):
 
     for row in rows:
         deduct_stock(target=row.bakery_item, quantity=row.quantity)
+
+    # Email the bill PDF in the background, only once the order has committed (task 10).
+    order_id = order.pk
+    transaction.on_commit(lambda: send_bill_email.delay(order_id))
     return order

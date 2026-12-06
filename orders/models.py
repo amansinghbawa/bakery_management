@@ -24,6 +24,8 @@ class Order(models.Model):
     grand_total = models.DecimalField(**MONEY)
     total_cost = models.DecimalField(**MONEY)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Set by orders.tasks.send_bill_email after the bill PDF is sent, so a retry does not resend.
+    bill_emailed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]

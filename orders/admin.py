@@ -46,7 +46,15 @@ class OrderLineInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(ReadOnlyAdmin):
-    list_display = ("id", "customer", "status", "created_at", "grand_total", "total_cost")
+    list_display = (
+        "id",
+        "customer",
+        "status",
+        "created_at",
+        "grand_total",
+        "total_cost",
+        "bill_emailed_at",
+    )
     list_filter = ("status",)
     search_fields = ("customer__username",)
     list_select_related = ("customer",)
