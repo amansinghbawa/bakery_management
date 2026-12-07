@@ -68,7 +68,8 @@ Every concept the project uses, in plain language. Each row says where it appear
 | Concept | What it means | Where |
 |---|---|---|
 | Recipe percentages | Each ingredient's share of a batch. The shares must total exactly 100.00. | Task 03, design §7 |
-| Cost price | Ingredient cost × percentage × batch size ÷ units per batch. Derived, not stored. | Task 03, design §7 |
+| Weight per unit | `weight_in_gm` on an ingredient: what one unit weighs in grams (1 for g, about 50 for an egg). Converts a recipe line's grams into ml or pieces. | Task 03, design §7 |
+| Cost price | For each line, batch size × percentage gives grams; ÷ weight per unit gives the amount in the ingredient's unit (whole pieces); × cost per unit. Summed, ÷ units per batch. Derived, not stored. | Task 03, design §7 |
 | Margin | (Selling price − cost) ÷ selling price × 100. | Task 03, design §7 |
 | Discount engine | A pure function that picks one rule per line by priority, then caps the discount at the line total. | Task 05, design §8 |
 | Pure function | Takes values in and returns values out, with no database. Easy to test. | Design §1, §8 |

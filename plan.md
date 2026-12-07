@@ -48,7 +48,8 @@ User (AbstractUser)
   role: ADMIN | CUSTOMER (role is never accepted from public registration)
 
 Ingredient
-  name (unique), unit (g, ml, piece), cost_per_unit (Decimal >= 0), is_active
+  name (unique), unit (g, ml, piece), weight_in_gm (Decimal > 0: weight of one unit in
+  grams; 1 for g), cost_per_unit (Decimal >= 0, per unit), is_active
   (catalog data for recipes and costing; ingredients carry no stock)
 
 Category
@@ -57,7 +58,7 @@ Category
 
 BakeryItem (product)
   name (unique), category (FK Category), description,
-  batch_size (Decimal, in the ingredient base unit), units_per_batch (int > 0),
+  batch_size (Decimal, weight of one batch in grams), units_per_batch (int > 0),
   selling_price (Decimal >= 0), stock_quantity (int >= 0, finished goods),
   is_active (soft delete; hard delete is blocked once the item has orders)
 
@@ -87,6 +88,9 @@ Bill: a read-only view of an Order (no separate table). It is rendered from the 
 **Constraints**
 - Recipe percentages for each item must sum to exactly `100.00`. The check runs in the serializer and in `Model.clean()`, and the API returns a validation error otherwise.
 - Each recipe has at least one line; percentages are greater than zero; ingredient lines are unique per item.
+- Percentages are shares of the batch weight. An ingredient measured in ml or pieces states the weight of one unit in grams (`weight_in_gm`; 1 for g), so each line's grams convert into its own unit for costing.
+- A piece ingredient must come to a whole number of pieces: its percentage must be the two-place rounding of a whole count (with a 1000 g batch and a 50 g egg: 5.00% for 1 egg, 10.00% for 2). The API error lists the nearest valid percentages, and the Django Admin offers them as a dropdown. A batch size change that would make pieces fractional is rejected.
+- An ingredient's unit and weight cannot change while recipes use it.
 - `quantity` is between 1 and 100 per line, and an order has at most 50 lines. These caps are configurable.
 - `BakeryItem.stock_quantity` cannot go below zero: the column is a positive integer, and `inventory/services.py` rejects any change that would take it below zero.
 - Price and discount values are stored as `Decimal` with fixed precision, never `float`.
@@ -102,7 +106,7 @@ Bill: a read-only view of an Order (no separate table). It is rendered from the 
 
 **Cost price (derived, not stored)**
 
-For a batch of `batch_size` base units, the batch cost is the sum over recipe lines of `ingredient.cost_per_unit × (percentage / 100) × batch_size`. The cost price per item is the batch cost divided by `units_per_batch`. This follows directly from the percentage-based recipe in the brief.
+For a batch of `batch_size` grams, each line weighs `batch_size × percentage / 100` grams, which is `grams ÷ ingredient.weight_in_gm` in the ingredient's own unit (a whole number for pieces). The batch cost is the sum over recipe lines of that amount × `ingredient.cost_per_unit`. The cost price per item is the batch cost divided by `units_per_batch`. For gram ingredients this is `cost_per_unit × (percentage / 100) × batch_size`, directly from the percentage-based recipe in the brief.
 
 ## 4. Key Design Decisions
 
@@ -327,7 +331,7 @@ Run with `python manage.py test` locally and `docker compose run --rm web python
 
 **Unit tests**
 - Recipe percentage validation: sums of 99.99, 100, and 100.01 are handled correctly; zero, negative, and duplicate ingredients are rejected; an empty recipe is rejected.
-- Cost price and selling price calculation from recipe percentages and batch size.
+- Cost price and selling price calculation from recipe percentages and batch size, with ingredients in g, ml, and pieces; piece lines must give whole pieces.
 - Bill totals with multiple products and quantities, including rounding.
 - Discount engine: percent versus fixed, category versus item targeting, `min_quantity` and `min_order_total` thresholds, expired and inactive rules, priority selection, and no stacking within a line.
 
@@ -408,7 +412,7 @@ Each item in the assignment, with the code that covers it and the tests that che
 | Admin adds ingredients such as milk and eggs | `catalog/views.py` `IngredientAdminViewSet` | T3-12, Postman `Catalog (admin)` |
 | Admin creates bakery items from catalog ingredients | `catalog/serializers.py` `BakeryItemAdminSerializer` | T3-11, T3-13, T3-19 |
 | Admin views percentages, cost price, selling price | `catalog/costing.py`, `BakeryItemAdminSerializer` | T3-07 to T3-10, T3-13 |
-| Recipe percentages must total 100% | `catalog/validators.py` (API and admin) | T3-01 to T3-06, T3-17, T6-05, T6-06 |
+| Recipe percentages must total 100% | `catalog/validators.py` (API and admin) | T3-01 to T3-06, T3-17, T3-23, T3-28, T6-05, T6-06 |
 | Admin manages inventory | `inventory/services.py`, `inventory/views.py` | T4-01 to T4-03, T4-05, T4-06, T6-07 |
 | Customer registers and logs in | `accounts/views.py`, `accounts/serializers.py` | T2-01 to T2-05, T2-11, T2-12, T2-19 |
 | Customer lists products | `catalog/views.py` `ProductViewSet` | T3-14, T3-15, T3-20 |

@@ -70,7 +70,7 @@ bakery/
 ├── catalog/
 │   ├── models.py            # Ingredient, BakeryItem, RecipeLine
 │   ├── costing.py           # batch_cost(), cost_price(), selling margin (pure)
-│   ├── validators.py        # validate_recipe_percentages()
+│   ├── validators.py        # validate_recipe_percentages(), validate_whole_pieces()
 │   ├── serializers.py       # ProductPublicSerializer, BakeryItemAdminSerializer, RecipeSerializer
 │   ├── views.py             # admin catalog viewsets, public product list
 │   └── admin.py             # ModelAdmin with inline recipe lines
@@ -130,6 +130,7 @@ erDiagram
         int id PK
         string name UK
         string unit
+        decimal weight_in_gm "CHECK > 0"
         decimal cost_per_unit
         bool is_active
     }
@@ -201,6 +202,7 @@ erDiagram
 | `category` | UNIQUE(LOWER(`name`)) | "Cakes" and "cakes" cannot both exist |
 | `recipe_line` | UNIQUE(`bakery_item_id`, `ingredient_id`) | One line per ingredient per item |
 | `recipe_line` | CHECK `percentage > 0 AND percentage <= 100` | Valid range |
+| `ingredient` | CHECK `weight_in_gm > 0` | Every unit converts to grams |
 | `bakery_item` | CHECK `selling_price >= 0`, `stock_quantity >= 0`, `units_per_batch > 0` | Data integrity |
 | `ingredient` | CHECK `cost_per_unit >= 0` | Data integrity |
 | `order` | UNIQUE(`customer_id`, `idempotency_key`) WHERE key IS NOT NULL | Idempotent replays; a key past the window is cleared on reuse, order kept |
@@ -398,24 +400,28 @@ class BakeryItemAdminViewSet(ModelViewSet):
 
 ```python
 # catalog/costing.py  (pure, no ORM)
-from decimal import Decimal
-from common.decimals import quantize_money
+def line_amount(percentage, batch_size, weight_in_gm, unit) -> Decimal:
+    """Amount in the ingredient's unit: grams, millilitres, or whole pieces."""
+    amount = batch_size * percentage / Decimal("100") / weight_in_gm
+    return amount.to_integral_value(ROUND_HALF_UP) if unit == "piece" else amount
 
-def batch_cost(lines, batch_size: Decimal) -> Decimal:
-    """lines: iterable of (cost_per_unit, percentage). Returns cost of one batch."""
-    total = Decimal("0")
-    for cost_per_unit, percentage in lines:
-        total += cost_per_unit * (percentage / Decimal("100")) * batch_size
-    return total
+def batch_cost(lines) -> Decimal:
+    """lines: iterable of (cost_per_unit, amount in the ingredient's unit)."""
+    return sum((cost * amount for cost, amount in lines), Decimal("0"))
 
-def cost_price(lines, batch_size: Decimal, units_per_batch: int) -> Decimal:
-    return quantize_money(batch_cost(lines, batch_size) / Decimal(units_per_batch))
+def cost_price(lines, units_per_batch: int) -> Decimal:
+    return quantize_money(batch_cost(lines) / units_per_batch)
+
+def piece_percentages(batch_size, weight_in_gm) -> list[tuple[int, Decimal]]:
+    """(pieces, two-place percentage) for every whole count that fits in the batch."""
 
 def margin_percent(selling_price: Decimal, cost: Decimal) -> Decimal:
     if selling_price == 0:
         return Decimal("0")
     return quantize_money((selling_price - cost) / selling_price * Decimal("100"))
 ```
+
+Percentages stay the recipe input, as the brief asks. The batch size is a weight in grams, and each ingredient states what one of its units weighs (`weight_in_gm`, 1 for g), so a line's share of the batch converts into millilitres or pieces before its cost per unit applies. A piece line must be the two-place rounding of a whole count of pieces (`validate_whole_pieces`); the rounding is removed when the amount is costed, so a recipe always costs whole eggs.
 
 ```python
 # catalog/validators.py
