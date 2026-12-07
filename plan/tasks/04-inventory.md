@@ -36,6 +36,7 @@
 - The shared exception handler now maps `DomainError` (for example `insufficient_stock`) and Django `ValidationError` from services to the standard error shape.
 - `seed_demo` loads opening stock through `adjust_stock`.
 - Postman folder `Inventory (admin)`.
+- Found in dev testing: the stock endpoint returned `stock_quantity`, and the 409 details returned `available` and `requested`, as strings, while the product list and the order 409 use integers. All are integers now, and the API test checks the types.
 
 ## Review checklist
 
