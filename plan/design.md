@@ -413,7 +413,7 @@ def cost_price(lines, units_per_batch: int) -> Decimal:
     return quantize_money(batch_cost(lines) / units_per_batch)
 
 def piece_percentages(batch_size, weight_in_gm) -> list[tuple[int, Decimal]]:
-    """(pieces, two-place percentage) for every whole count that fits in the batch."""
+    """(pieces, two-place percentage) for each whole count that fits in the batch, at most 100."""
 
 def margin_percent(selling_price: Decimal, cost: Decimal) -> Decimal:
     if selling_price == 0:
@@ -421,7 +421,7 @@ def margin_percent(selling_price: Decimal, cost: Decimal) -> Decimal:
     return quantize_money((selling_price - cost) / selling_price * Decimal("100"))
 ```
 
-Percentages stay the recipe input, as the brief asks. The batch size is a weight in grams, and each ingredient states what one of its units weighs (`weight_in_gm`, 1 for g), so a line's share of the batch converts into millilitres or pieces before its cost per unit applies. A piece line must be the two-place rounding of a whole count of pieces (`validate_whole_pieces`); the rounding is removed when the amount is costed, so a recipe always costs whole eggs.
+Percentages stay the recipe input, as the brief asks. The batch size is a weight in grams, and each ingredient states what one of its units weighs (`weight_in_gm`, 1 for g), so a line's share of the batch converts into millilitres or pieces before its cost per unit applies. A piece line must be the two-place rounding of a whole count of pieces (`validate_whole_pieces`); the rounding is removed when the amount is costed, so a recipe always costs whole eggs. In the Django Admin the percentage box of a piece line offers those values as a dropdown (`static/catalog/js/recipe_pieces.js`, the same arithmetic); the server check stays the authority.
 
 ```python
 # catalog/validators.py
@@ -646,7 +646,7 @@ def deduct_stock(*, target, quantity):
 
 Rule names are stored as a snapshot on `OrderLine` (`rule_name`), so a renamed or deleted rule does not change old bills. The bill serializer is used for both the placement response and `GET /orders/{id}/bill/`.
 
-**Cost visibility.** Cost fields exist only on admin serializers. The customer bill and customer order serializers do not include `unit_cost`, `line_cost`, or `total_cost`. `GET /admin/orders/` includes them, plus margin per line.
+**Cost visibility.** Cost fields exist only on admin serializers. The customer bill and customer order serializers do not include `unit_cost`, `line_cost`, or `total_cost`. `GET /admin/orders/` includes them, plus margin per line and per order, computed on the amount paid after discounts (`line_total`, `grand_total`).
 
 ## 12. API Layer
 
@@ -742,7 +742,7 @@ Locks are held only for the stock check and the counter update. Discount calcula
 | Services | Django `TestCase` | Order placement, stock adjustment, rejected orders |
 | API | DRF `APITestCase` | Auth flow, permission matrix, ownership, error shape |
 | Matrix | Table of endpoints × roles | Expected status for anonymous, customer, admin |
-| Concurrency (PostgreSQL only) | `TransactionTestCase` with threads | Last-unit race and same-key race; skipped on SQLite, run with the Docker test command |
+| Concurrency (PostgreSQL only) | `TransactionTestCase` with threads | Last-unit race, same-key races, item edits and recipe replacement during a stock change, restock against an order (lock order); skipped on SQLite, run with the Docker test command |
 
 **Security, expiry, and time tests**
 - Registration: a duplicate email in any case is 400 and creates no account; a new customer can use customer endpoints at once; `PATCH /auth/me/` cannot change role or email.
@@ -770,7 +770,7 @@ flowchart LR
 - Production: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build` (prod settings for `web`, no test tools).
 - Postgres publishes no port to the host; only `web` reaches it, inside the Compose network.
 - Secrets come from an `.env` file that is git-ignored. `.env.example` lists every variable.
-- Tests run with `docker compose run --rm web python manage.py test --settings=config.settings.test` (needs `INSTALL_DEV=true`). They run against Postgres, so the two concurrency tests run too.
+- Tests run with `docker compose run --rm web python manage.py test --settings=config.settings.test` (needs `INSTALL_DEV=true`). They run against Postgres, so the seven concurrency tests run too.
 - Image: multi-stage build, pinned Python and dependency versions, non-root user, no `.env` or `.idea` copied in (see `.dockerignore`).
 
 ## 17. Observability (minimum)

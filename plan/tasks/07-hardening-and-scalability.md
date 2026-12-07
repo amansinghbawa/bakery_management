@@ -35,7 +35,7 @@
 - 7.2 The matrix is one table in the test, taken from `plan.md` section 5: 11 endpoints for anonymous, customer, and admin. Following that table, ADMIN does not hold `products.view_active`, `orders.place`, or `orders.view_own` (admins use the admin endpoints). `plan.md` and `design.md` are updated.
 - 7.3 List endpoints are discovered from the URL conf (6 of them); the test fails if one is added without updating the count.
 - 7.5 `common/logging.py: RedactSecretsFilter` is on the console handler. It redacts bearer tokens, JWTs, and password/token/refresh/access values. The flow test checks the app logs no secrets in the first place. Gunicorn's access log drops the query string (task 08 entrypoint), so query values do not reach access logs.
-- The two PostgreSQL-only concurrency tests (T4-06, T5-23) run with the Docker test command: `docker compose run --rm web python manage.py test --settings=config.settings.test`.
+- The seven PostgreSQL-only concurrency tests (T3-25, T3-26, T4-06, T5-23, T5-39, T6-17, T6-18) run with the Docker test command: `docker compose run --rm web python manage.py test --settings=config.settings.test`.
 - 7.7 Coverage: 97% overall; `costing.py`, the validators, and `seed_demo` at 100%; `engine.py` 95%; `orders/services.py` 94% (the uncovered lines are the race handler, reached by the PostgreSQL test).
 
 ## Review checklist
