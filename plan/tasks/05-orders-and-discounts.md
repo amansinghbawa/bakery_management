@@ -9,10 +9,10 @@
 
 ### Discounts
 
-- [ ] 5.1 `DiscountRule` model: name, active flag, type (`PERCENT`, `FIXED`), value, target (`ALL`, `CATEGORY`, `ITEM`), `min_quantity`, `min_order_total`, `valid_from`, `valid_until`, `priority`.
-- [ ] 5.2 `discounts/engine.py: compute_discounts()` (pure). Rules as in `design.md` section 8.
-- [ ] 5.3 `business_today()` and `is_valid_on()` in `BUSINESS_TIMEZONE`.
-- [ ] 5.4 Admin CRUD for rules: `/admin/discount-rules/` (`discounts.manage`).
+- [x] 5.1 `DiscountRule` model: name, active flag, type (`PERCENT`, `FIXED`), value, target (`ALL`, `CATEGORY`, `ITEM`), `min_quantity`, `min_order_total`, `valid_from`, `valid_until`, `priority`.
+- [x] 5.2 `discounts/engine.py: compute_discounts()` (pure). Rules as in `design.md` section 8.
+- [x] 5.3 `business_today()` and `is_valid_on()` in `BUSINESS_TIMEZONE`.
+- [x] 5.4 Admin CRUD for rules: `/admin/discount-rules/` (`discounts.manage`).
 
 ### Orders
 
@@ -68,7 +68,7 @@
 | T5-23 | service | Two identical requests in parallel threads (PostgreSQL only) | One order created |
 | T5-24 | service | Ingredient cost changes after the order | Order `unit_cost` unchanged |
 | T5-25 | api | Customer order response and bill | No `cost`, `unit_cost`, `line_cost`, or `total_cost` keys |
-| T5-26 | api | Admin `GET /admin/orders/` | `line_cost` and margin present |
+| T5-26 | api | Admin `GET /admin/orders/` | `line_cost`, line margin, and order margin present |
 | T5-27 | api | Customer B requests customer A's order and bill | 404 for both |
 | T5-28 | api | Customer history with 25 orders | Paginated; newest first; only own orders |
 | T5-31 | api | Admin places an order | 403 |
@@ -77,11 +77,31 @@
 | T5-34 | service | Delete a bakery item with orders | Blocked by PROTECT; item can be deactivated |
 | T5-35 | api | Rule renamed after the order | Old bill shows the snapshot name |
 | T5-36 | api | Customer `POST /admin/discount-rules/` | 403 |
+| T5-37 | service | Margin of a discounted line and of its order | Computed on the total after discount: 50.62% for the line (not 55.56% on list price), 57.45% for the order |
+| T5-38 | service | Margin of a line made free by a discount | Empty (`null`), not 0% |
+| T5-39 | concurrency | Two requests with the same key while the item is locked, stock for one order only (PostgreSQL) | One order created, the other request replays it; no `insufficient_stock` |
+
+## Notes
+
+- Tests T5-01 to T5-39 are in `discounts/tests/` and `orders/tests/`. T5-23 and T5-39 (parallel requests) run only on PostgreSQL; they are skipped on SQLite and run in Docker.
+- Stock is deducted through `inventory.services.deduct_stock` after the items are locked in id order, so `stock_quantity` is still written only by the inventory service.
+- A key older than `IDEMPOTENCY_WINDOW_HOURS` (24) is ignored by the pre-check and cleared inside the transaction when it is reused, so no background job is needed.
+- Admins hold every code except `orders.place` (T5-31): they manage the shop but do not buy. `design.md` section 6 is updated.
+- Unknown or inactive items return 400 `validation_error`. Short stock returns 409 `insufficient_stock` with every failing line.
+- `OrderLine` also snapshots `item_name`, so renaming an item does not change old bills.
+- Found while testing: Django ignores `Meta.ordering` on `GROUP BY` queries, so the history view orders explicitly (newest first).
+- `seed_demo` adds "Cupcake 10% off (6 or more)".
+- Postman folders `Discount rules (admin)` and `Orders (customer)`.
+- Found in dev testing: `orders/management/commands/` was an empty package with no command in it. Removed.
+- Found in review: two requests with the same `Idempotency-Key` could both pass the replay check; the second then waited for the stock lock and failed with 409 `insufficient_stock` once the first had taken the stock. The order row, which holds the key, is now inserted before the stock locks: the second request waits on the unique index, gets the duplicate-key error, and replays the first order (T5-39).
+- Found in review: margin used the list price, so discounts were ignored. Line margin is now `(line_total - line_cost) / line_total`, and the admin order adds `margin_percent` from `grand_total` and `total_cost`. A line or order with no revenue has no margin (`null`) (T5-37, T5-38).
 
 ## Review checklist
 
-- [ ] Prices and costs come from the server only.
-- [ ] Stock changes go through task 04's service.
-- [ ] Customer serializers have no cost fields.
-- [ ] Bills read snapshots and never recalculate.
-- [ ] Locks are taken in id order.
+- [x] Prices and costs come from the server only.
+- [x] Stock changes go through task 04's service.
+- [x] Customer serializers have no cost fields.
+- [x] Bills read snapshots and never recalculate.
+- [x] Locks are taken in id order.
+- [x] The idempotency key is claimed before any stock lock.
+- [x] Margins use revenue after discounts.
