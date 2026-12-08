@@ -19,7 +19,7 @@ ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 ADMIN_PATH = env("DJANGO_ADMIN_PATH", default="admin/")
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "accounts.admin_config.BakeryAdminConfig",  # replaces django.contrib.admin (task 06)
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
